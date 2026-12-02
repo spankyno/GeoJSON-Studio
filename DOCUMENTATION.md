@@ -124,7 +124,7 @@ El resultado en `dist/` es estático y desplegable en Cloudflare Pages.
 ## Limitaciones conocidas
 
 1. Preservación topológica de bordes compartidos no está activa (cada polígono se simplifica por separado).
-2. Exportación Shapefile no genera `.shp/.shx/.dbf` binarios reales.
+2. **Shapefile binario no soportado** (decisión de producto). Usar GeoJSON, TopoJSON o CSV+WKT. La opción se retiró del asistente de exportación.
 3. Auto-intersecciones y operaciones topológicas avanzadas usan heurísticas; no JSTS completo.
 4. Conjuntos de datos de cientos de miles de features pueden requerir Web Workers (estructura preparada, workers aún no cableados).
 5. CRS: se respeta el valor declarado; transformaciones Proj4 están preparadas en dependencias pero no expuestas aún en la UI de exportación.
@@ -140,3 +140,64 @@ El resultado en `dist/` es estático y desplegable en Cloudflare Pages.
 ---
 
 *GeoJSON Studio – motor local, sin servidores, sin claves de API.*
+
+
+## Changelog reciente
+
+- SQL: `INSERT INTO features (...) VALUES (...)`, `ORDER BY`, `LIMIT`, `COUNT(*)`.
+- Importación TopoJSON (decodificación de arcos).
+- Exportación CSV con columna WKT + BOM UTF-8.
+- Transformación CRS 4326 ↔ 3857 en exportación.
+- SVG: MultiPoint, MultiLineString, MultiPolygon.
+- Limpieza geométrica real (slivers, duplicados, anillos, vértices, fusión de líneas).
+- Simplificación Douglas-Peucker + Visvalingam-Whyatt.
+- Evaluador de expresiones seguro (sin eval).
+- Build Cloudflare Pages: `.npmrc` + Vite 6 + plugin-react 4.
+
+## Prioridad alta (rendimiento) — implementado
+
+1. **Debounce 180ms** en preview de simplificación + cancelación por generación.
+2. **Web Worker** (`src/workers/geoWorker.ts`) para simplificar capas grandes; fallback al hilo principal.
+3. **Historial con `structuredClone`** y pila limitada a 20 estados (`src/core/history/snapshot.ts`).
+4. **Índice espacial en rejilla** para identify y selección rectangular (`src/core/spatial/featureIndex.ts`).
+5. **Tabla de atributos**: paginación (pageSize configurable); el índice espacial reduce el coste de selección en mapa.
+
+
+## Prioridad media — implementado (parcial)
+
+- **Import CSV → puntos**: columnas lon/lat (o equivalentes) y WKT básico (`POINT`, `LINESTRING`, `POLYGON`).
+- **CRS exportación**: 4326, 3857, 25829/30/31 (UTM ETRS89 aprox.) vía `src/core/projections/crs.ts`.
+- **SQL `IN (...)`** además de AND/OR, LIKE, ORDER BY, LIMIT, COUNT, INSERT.
+- **Slivers**: al eliminar, se registra fusión lógica en `_merged_slivers` del vecino más cercano (dissolve geométrico completo requiere JSTS).
+- **Preservación topológica estricta / JSTS**: pendiente (prioridad media restante).
+
+## Simbología
+
+Pestaña Geometría → panel **Simbología**:
+
+- **Único**: color de capa.
+- **Categorías**: un color por valor distinto del campo.
+- **Graduado**: cuantiles o intervalos iguales sobre campo numérico.
+
+La resolución de color por feature está en `src/core/style/classifier.ts` y se aplica en el mapa.
+
+## Tests
+
+```bash
+npm install --legacy-peer-deps
+npm test
+```
+
+Cobertura actual (Vitest):
+
+- Clasificación / colores (`classifier.test.ts`)
+- CRS 4326/3857/25830 (`crs.test.ts`)
+- Evaluador seguro (`safeEvaluator.test.ts`)
+- SQL SELECT/WHERE/ORDER/LIMIT/COUNT/SUM/IN/UPDATE (`sql.test.ts`)
+
+## Prioridad alta (2ª iteración)
+
+- Historial **layer-features** (solo clona features de la capa activa) + full en cambios estructurales.
+- Tabla de atributos **virtualizada** si >200 filas.
+- `cleanAsync` / `filterAsync` / `simplifyInWorker` con yield al main thread.
+- Tests: `simplification.test.ts` (DP/VW + remove-empty).

@@ -59,12 +59,12 @@ export const dataOperationsService = {
       };
     }
 
-    const matchWhere = (feature: GeoFeature, whereClause?: string): boolean => {
-      if (!whereClause) return true;
-      const clause = whereClause.trim();
+    const matchSinglePredicate = (feature: GeoFeature, clause: string): boolean => {
+      const c = clause.trim();
+      if (!c) return true;
 
-      // Handle IS NULL / IS NOT NULL
-      const nullMatch = clause.match(/^properties\.([a-zA-Z0-9_]+)\s+IS\s+(NOT\s+)?NULL$/i);
+      // IS NULL / IS NOT NULL
+      const nullMatch = c.match(/^properties\.([a-zA-Z0-9_]+)\s+IS\s+(NOT\s+)?NULL$/i);
       if (nullMatch) {
         const prop = nullMatch[1];
         const isNot = Boolean(nullMatch[2]);
@@ -73,8 +73,8 @@ export const dataOperationsService = {
         return isNot ? !isNullish : isNullish;
       }
 
-      // Handle LIKE
-      const likeMatch = clause.match(/^properties\.([a-zA-Z0-9_]+)\s+LIKE\s+['"](.+)['"]$/i);
+      // LIKE
+      const likeMatch = c.match(/^properties\.([a-zA-Z0-9_]+)\s+LIKE\s+['"](.+)['"]$/i);
       if (likeMatch) {
         const prop = likeMatch[1];
         const pattern = likeMatch[2].replace(/%/g, '.*').replace(/_/g, '.');
@@ -82,8 +82,28 @@ export const dataOperationsService = {
         return regex.test(String(feature.properties?.[prop] ?? ''));
       }
 
-      // Handle comparison operators (=, !=, <>, >, >=, <, <=)
-      const cmpMatch = clause.match(
+      // IN (...)
+      const inMatch = c.match(/^properties\.([a-zA-Z0-9_]+)\s+IN\s*\((.+)\)$/i);
+      if (inMatch) {
+        const prop = inMatch[1];
+        const rawList = inMatch[2];
+        const values = rawList.split(',').map((v) => {
+          const s = v.trim();
+          if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"'))) {
+            return s.slice(1, -1);
+          }
+          if (s.toLowerCase() === 'true') return true;
+          if (s.toLowerCase() === 'false') return false;
+          if (s.toLowerCase() === 'null') return null;
+          if (!Number.isNaN(Number(s))) return Number(s);
+          return s;
+        });
+        const lhs = feature.properties?.[prop];
+        return values.some((v) => v == lhs);
+      }
+
+      // comparison
+      const cmpMatch = c.match(
         /^properties\.([a-zA-Z0-9_]+)\s*(=|!=|<>|>=|<=|>|<)\s*(.+)$/i
       );
       if (cmpMatch) {
@@ -127,7 +147,20 @@ export const dataOperationsService = {
         }
       }
 
-      throw new Error(`Cláusula WHERE no reconocida: "${clause}". Usa formato properties.campo operador valor.`);
+      throw new Error(
+        `Cláusula WHERE no reconocida: "${c}". Usa properties.campo operador valor (AND/OR permitidos).`
+      );
+    };
+
+    const matchWhere = (feature: GeoFeature, whereClause?: string): boolean => {
+      if (!whereClause) return true;
+      const clause = whereClause.trim();
+      // Split by OR first (lower precedence), then AND
+      const orParts = clause.split(/\s+OR\s+/i);
+      return orParts.some((orPart) => {
+        const andParts = orPart.split(/\s+AND\s+/i);
+        return andParts.every((part) => matchSinglePredicate(feature, part));
+      });
     };
 
     try {
@@ -155,6 +188,30 @@ export const dataOperationsService = {
               affectedCount: 1,
               executionMs: Math.round((performance.now() - start) * 100) / 100,
               message: `COUNT(*) = ${matched.length}`,
+            },
+          };
+        }
+
+        // SUM(properties.x) / AVG(properties.x)
+        const aggMatch = selectColsRaw.match(/^(SUM|AVG)\s*\(\s*properties\.([a-zA-Z0-9_]+)\s*\)$/i);
+        if (aggMatch) {
+          const fn = aggMatch[1].toUpperCase();
+          const field = aggMatch[2];
+          const nums = matched
+            .map((f) => Number(f.properties?.[field]))
+            .filter((n) => Number.isFinite(n));
+          const sum = nums.reduce((a, b) => a + b, 0);
+          const value = fn === 'AVG' ? (nums.length ? sum / nums.length : null) : sum;
+          const col = fn.toLowerCase();
+          return {
+            result: {
+              query,
+              type: 'SELECT',
+              columns: [col],
+              rows: [{ [col]: value }],
+              affectedCount: 1,
+              executionMs: Math.round((performance.now() - start) * 100) / 100,
+              message: `${fn}(properties.${field}) = ${value} (${nums.length} valores numéricos)`,
             },
           };
         }
@@ -284,6 +341,61 @@ export const dataOperationsService = {
         };
       }
 
+      // 4. INSERT INTO features (properties.a, properties.b) VALUES (1, 'x')
+      const insertMatch = cleanSql.match(
+        /^INSERT\s+INTO\s+features\s*\(([^)]+)\)\s*VALUES\s*\((.+)\)$/i
+      );
+      if (insertMatch) {
+        const cols = insertMatch[1].split(',').map((c) => c.trim().replace(/^properties\./i, ''));
+        const rawVals = insertMatch[2].split(',').map((v) => v.trim());
+        if (cols.length !== rawVals.length) {
+          throw new Error('INSERT: el número de columnas y valores no coincide.');
+        }
+        const props: Record<string, PropertyValue> = {};
+        cols.forEach((col, i) => {
+          const raw = rawVals[i];
+          if (
+            (raw.startsWith("'") && raw.endsWith("'")) ||
+            (raw.startsWith('"') && raw.endsWith('"'))
+          ) {
+            props[col] = raw.slice(1, -1);
+          } else if (raw.toLowerCase() === 'null') {
+            props[col] = null;
+          } else if (raw.toLowerCase() === 'true') {
+            props[col] = true;
+          } else if (raw.toLowerCase() === 'false') {
+            props[col] = false;
+          } else if (!Number.isNaN(Number(raw))) {
+            props[col] = Number(raw);
+          } else {
+            props[col] = raw;
+          }
+        });
+        const newId =
+          features.reduce((max, f) => {
+            const n = typeof f.id === 'number' ? f.id : Number(f.id);
+            return Number.isFinite(n) && n > max ? n : max;
+          }, 0) + 1;
+        const newFeature: GeoFeature = {
+          type: 'Feature',
+          id: newId,
+          properties: { ...props, id: props.id ?? newId },
+          geometry: null,
+        };
+        return {
+          updatedFeatures: [...features, newFeature],
+          result: {
+            query,
+            type: 'UPDATE',
+            columns: cols,
+            rows: [props],
+            affectedCount: 1,
+            executionMs: Math.round((performance.now() - start) * 100) / 100,
+            message: `1 registro insertado (id=${newId}). Geometría nula; asígnela después si es necesario.`,
+          },
+        };
+      }
+
       return {
         result: {
           query,
@@ -294,7 +406,7 @@ export const dataOperationsService = {
           executionMs: Math.round((performance.now() - start) * 100) / 100,
           message: 'Sentencia SQL no soportada.',
           error:
-            'Usa sintaxis modelo: SELECT * FROM features WHERE ... | UPDATE features SET properties.campo = valor WHERE ... | DELETE FROM features WHERE ...',
+            'Usa: SELECT * FROM features WHERE ... [ORDER BY ...] [LIMIT n] | UPDATE features SET properties.campo = valor WHERE ... | DELETE FROM features WHERE ... | INSERT INTO features (properties.a, ...) VALUES (...)',
         },
       };
     } catch (err) {

@@ -1,4 +1,11 @@
 import { create } from 'zustand';
+import {
+  applySnapshot,
+  cloneLayers,
+  makeFullSnapshot,
+  makeLayerFeaturesSnapshot,
+  type HistorySnapshot,
+} from '../core/history/snapshot';
 import { DEMO_LAYERS, LAYER_PALETTE } from '../data/demoGeoJSON';
 import { fileService } from '../services/fileService';
 import { geospatialService, getFeatureKey } from '../services/geospatialService';
@@ -22,12 +29,6 @@ import {
   StudioPreferences,
   ToastNotification,
 } from '../types/gis';
-
-interface HistorySnapshot {
-  layers: GeoLayer[];
-  activeLayerId: string | null;
-  label: string;
-}
 
 export type ModalType = 'export' | 'preferences' | 'about' | 'privacy' | null;
 
@@ -58,6 +59,7 @@ interface StudioState {
   mapCenter: [number, number];
   mapZoom: number;
   fitBoundsTick: number;
+  fitBoundsMode: 'active' | 'all';
   zoomStepDelta: { delta: number; tick: number };
 
   // Tool configs & previews
@@ -95,7 +97,7 @@ interface StudioState {
   loadDemoProject: () => void;
 
   // History
-  pushHistory: (actionLabel: string, layerName?: string, summary?: string) => void;
+  pushHistory: (actionLabel: string, layerName?: string, summary?: string, forceFull?: boolean) => void;
   undo: () => void;
   redo: () => void;
 
@@ -110,6 +112,8 @@ interface StudioState {
   toggleLayerLock: (id: string) => void;
   setLayerColor: (id: string, color: string) => void;
   setLayerOpacity: (id: string, opacity: number) => void;
+  setLayerStyle: (id: string, style: import('../types/gis').LayerStyleConfig | undefined) => void;
+  updateLayerCrs: (id: string, crs: string) => void;
   moveLayerOrder: (id: string, direction: 'up' | 'down') => void;
 
   // Feature & Selection actions
@@ -131,7 +135,7 @@ interface StudioState {
   setShowBasemap: (show: boolean) => void;
   setCursorCoords: (coords: [number, number]) => void;
   setMapView: (center: [number, number], zoom: number) => void;
-  triggerFitBounds: () => void;
+  triggerFitBounds: (mode?: 'active' | 'all') => void;
   triggerZoomDelta: (delta: number) => void;
 
   // Tool actions
@@ -156,10 +160,6 @@ interface StudioState {
   addToast: (toast: Omit<ToastNotification, 'id'>) => void;
   removeToast: (id: string) => void;
   updatePreferences: (patch: Partial<StudioPreferences>) => void;
-}
-
-function cloneLayers(layers: GeoLayer[]): GeoLayer[] {
-  return JSON.parse(JSON.stringify(layers));
 }
 
 function nowTimeLabel(): string {
@@ -192,6 +192,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   mapCenter: [-3.7038, 40.425],
   mapZoom: 12.2,
   fitBoundsTick: 0,
+  fitBoundsMode: 'all' as const,
   zoomStepDelta: { delta: 0, tick: 0 },
 
   simplificationConfig: {
@@ -315,21 +316,21 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       future: [],
       isDirty: false,
     });
-    get().triggerFitBounds();
+    get().triggerFitBounds('active');
     get().addToast({
       type: 'info',
       title: 'Proyecto de demostración restaurado',
     });
   },
 
-  pushHistory: (actionLabel, layerName = 'Capa activa', summary = '') => {
+  pushHistory: (actionLabel, layerName = 'Capa activa', summary = '', forceFull = false) => {
     const { layers, activeLayerId, past } = get();
-    const snapshot: HistorySnapshot = {
-      layers: cloneLayers(layers),
-      activeLayerId,
-      label: actionLabel,
-    };
-    const nextPast = [...past.slice(-29), snapshot];
+    const active = layers.find((l) => l.id === activeLayerId);
+    const snapshot: HistorySnapshot =
+      forceFull || !active
+        ? makeFullSnapshot(layers, activeLayerId, actionLabel)
+        : makeLayerFeaturesSnapshot(active, activeLayerId, actionLabel);
+    const nextPast = [...past.slice(-19), snapshot];
     set((state) => ({
       past: nextPast,
       future: [],
@@ -352,16 +353,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const { past, future, layers, activeLayerId } = get();
     if (past.length === 0) return;
     const prev = past[past.length - 1];
-    const currentSnap: HistorySnapshot = {
-      layers: cloneLayers(layers),
-      activeLayerId,
-      label: prev.label,
-    };
+    const active = layers.find((l) => l.id === activeLayerId);
+    const currentSnap: HistorySnapshot =
+      prev.kind === 'layer-features' && active && active.id === prev.layerId
+        ? makeLayerFeaturesSnapshot(active, activeLayerId, prev.label)
+        : makeFullSnapshot(layers, activeLayerId, prev.label);
     set((state) => ({
-      layers: cloneLayers(prev.layers),
+      layers: applySnapshot(layers, prev),
       activeLayerId: prev.activeLayerId,
       past: past.slice(0, -1),
-      future: [currentSnap, ...future],
+      future: [currentSnap, ...future.slice(0, 19)],
       selectedFeatureIds: [],
       filteredFeatureIds: null,
       isDirty: true,
@@ -384,15 +385,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const { past, future, layers, activeLayerId } = get();
     if (future.length === 0) return;
     const next = future[0];
-    const currentSnap: HistorySnapshot = {
-      layers: cloneLayers(layers),
-      activeLayerId,
-      label: next.label,
-    };
+    const active = layers.find((l) => l.id === activeLayerId);
+    const currentSnap: HistorySnapshot =
+      next.kind === 'layer-features' && active && active.id === next.layerId
+        ? makeLayerFeaturesSnapshot(active, activeLayerId, next.label)
+        : makeFullSnapshot(layers, activeLayerId, next.label);
     set((state) => ({
-      layers: cloneLayers(next.layers),
+      layers: applySnapshot(layers, next),
       activeLayerId: next.activeLayerId,
-      past: [...past, currentSnap],
+      past: [...past.slice(-19), currentSnap],
       future: future.slice(1),
       selectedFeatureIds: [],
       filteredFeatureIds: null,
@@ -412,20 +413,23 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     get().addToast({ type: 'info', title: `Rehecho: ${next.label}` });
   },
 
-  setActiveLayer: (id) =>
-    set({
+  setActiveLayer: (id) => {
+    set((s) => ({
       activeLayerId: id,
       selectedFeatureIds: [],
       inspectedFeatureKey: null,
       filteredFeatureIds: null,
       filterExpression: '',
       cleaningPreview: null,
-    }),
+      fitBoundsTick: id ? s.fitBoundsTick + 1 : s.fitBoundsTick,
+      fitBoundsMode: 'active' as const,
+    }));
+  },
 
   addEmptyLayer: (name) => {
     const count = get().layers.length;
     const layerName = name?.trim() || `Nueva_Capa_${count + 1}`;
-    get().pushHistory('Crear capa', layerName, `Capa vacía "${layerName}" añadida.`);
+    get().pushHistory('Crear capa', layerName, `Capa vacía "${layerName}" añadida.`, true);
     const newLayer: GeoLayer = {
       id: `layer-${Date.now()}`,
       name: layerName,
@@ -451,7 +455,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     get().pushHistory(
       'Importar capas',
       newLayers.map((l) => l.name).join(', '),
-      `${newLayers.length} archivo(s) importado(s).`
+      `${newLayers.length} archivo(s) importado(s).`,
+      true
     );
     set((state) => ({
       layers: [...newLayers, ...state.layers],
@@ -459,7 +464,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       selectedFeatureIds: [],
       filteredFeatureIds: null,
     }));
-    get().triggerFitBounds();
+    get().triggerFitBounds('active');
     const totalRecords = newLayers.reduce((s, l) => s + l.features.length, 0);
     get().addOperationLog({
       category: 'import',
@@ -479,7 +484,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const target = get().layers.find((l) => l.id === id);
     if (!target) return;
     const copyName = `${target.name}_copia`;
-    get().pushHistory('Duplicar capa', copyName, `Copia de "${target.name}".`);
+    get().pushHistory('Duplicar capa', copyName, `Copia de "${target.name}".`, true);
     const cloned: GeoLayer = {
       ...JSON.parse(JSON.stringify(target)),
       id: `layer-${Date.now()}`,
@@ -509,7 +514,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const target = get().layers.find((l) => l.id === id);
     if (!target) return;
     const performDelete = () => {
-      get().pushHistory('Eliminar capa', target.name, `Capa "${target.name}" eliminada.`);
+      get().pushHistory('Eliminar capa', target.name, `Capa "${target.name}" eliminada.`, true);
       set((state) => {
         const remaining = state.layers.filter((l) => l.id !== id);
         return {
@@ -554,6 +559,18 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setLayerOpacity: (id, opacity) =>
     set((state) => ({
       layers: state.layers.map((l) => (l.id === id ? { ...l, opacity } : l)),
+      isDirty: true,
+    })),
+
+  setLayerStyle: (id, style) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, style } : l)),
+      isDirty: true,
+    })),
+
+  updateLayerCrs: (id, crs) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, crs } : l)),
       isDirty: true,
     })),
 
@@ -760,7 +777,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setShowBasemap: (showBasemap) => set({ showBasemap }),
   setCursorCoords: (cursorCoords) => set({ cursorCoords }),
   setMapView: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
-  triggerFitBounds: () => set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1 })),
+  triggerFitBounds: (mode: 'active' | 'all' = 'all') =>
+    set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1, fitBoundsMode: mode })),
   triggerZoomDelta: (delta) =>
     set((s) => ({ zoomStepDelta: { delta, tick: s.zoomStepDelta.tick + 1 } })),
 

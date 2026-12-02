@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, useCallback } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -37,6 +37,9 @@ export function AttributeTable() {
   const [colMenuOpen, setColMenuOpen] = useState(false);
   const [colWidths, setColWidths] = useState<Record<string, number>>({});
   const [page, setPage] = useState(1);
+  const [scrollTop, setScrollTop] = useState(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const ROW_H = 32;
   const [editingCell, setEditingCell] = useState<{ key: string; col: string; value: string } | null>(
     null
   );
@@ -98,6 +101,12 @@ export function AttributeTable() {
     return list;
   }, [activeLayer, filteredSet, onlySelected, selectedSet, searchQuery, sortConfig]);
 
+  const useVirtual = processedRows.length > 200;
+  const onBodyScroll = useCallback(() => {
+    if (bodyRef.current) setScrollTop(bodyRef.current.scrollTop);
+  }, []);
+
+
   if (!activeLayer) {
     return (
       <div className="h-full flex items-center justify-center text-xs text-zinc-400">
@@ -109,7 +118,17 @@ export function AttributeTable() {
   const pageSize = preferences.tablePageSize || 25;
   const totalPages = Math.max(1, Math.ceil(processedRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pageRows = processedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pageRows = useVirtual
+    ? processedRows
+    : processedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const viewportH = 360;
+  const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - 5) : 0;
+  const visibleCount = useVirtual ? Math.ceil(viewportH / ROW_H) + 10 : pageRows.length;
+  const endIdx = useVirtual ? Math.min(pageRows.length, startIdx + visibleCount) : pageRows.length;
+  const windowRows = useVirtual ? pageRows.slice(startIdx, endIdx) : pageRows;
+  const topPad = useVirtual ? startIdx * ROW_H : 0;
+  const bottomPad = useVirtual ? Math.max(0, (pageRows.length - endIdx) * ROW_H) : 0;
+
 
   const toggleSort = (col: string) => {
     setSortConfig((prev) => {
@@ -197,7 +216,7 @@ export function AttributeTable() {
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums hidden sm:inline">
-            {processedRows.length} registros
+            {processedRows.length} registros{useVirtual ? " · virtual" : ""}
           </span>
 
           {/* Columns Visibility Popover */}
@@ -238,8 +257,8 @@ export function AttributeTable() {
             )}
           </div>
 
-          {/* Pagination */}
-          <div className="flex items-center gap-1 text-[11px] font-mono tabular-nums">
+          {/* Pagination (hidden in virtual mode) */}
+          <div className={`flex items-center gap-1 text-[11px] font-mono tabular-nums ${useVirtual ? 'opacity-40 pointer-events-none' : ''}`}>
             <button
               type="button"
               disabled={safePage <= 1}
@@ -264,7 +283,11 @@ export function AttributeTable() {
       </div>
 
       {/* Table Scroll Container */}
-      <div className="flex-1 overflow-auto bg-white dark:bg-[#12151b]">
+      <div
+        className="flex-1 overflow-auto bg-white dark:bg-[#12151b]"
+        ref={bodyRef}
+        onScroll={useVirtual ? onBodyScroll : undefined}
+      >
         {pageRows.length === 0 ? (
           <div className="py-10 text-center text-xs text-zinc-400">
             No hay registros que coincidan con el criterio actual.
@@ -336,7 +359,12 @@ export function AttributeTable() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px]">
-              {pageRows.map(({ feature, key }) => {
+              {useVirtual && topPad > 0 && (
+                <tr aria-hidden>
+                  <td colSpan={visibleColumns.length + 2} style={{ height: topPad, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {windowRows.map(({ feature, key }) => {
                 const isSelected = selectedSet.has(key);
                 return (
                   <tr
@@ -431,6 +459,11 @@ export function AttributeTable() {
                   </tr>
                 );
               })}
+              {useVirtual && bottomPad > 0 && (
+                <tr aria-hidden>
+                  <td colSpan={visibleColumns.length + 2} style={{ height: bottomPad, padding: 0, border: 0 }} />
+                </tr>
+              )}
             </tbody>
           </table>
         )}

@@ -171,20 +171,88 @@ function visvalingamWhyatt(points: Position[], areaThreshold: number, minPoints:
   return pts;
 }
 
+function coordKey(p: Position): string {
+  return `${p[0].toFixed(7)},${p[1].toFixed(7)}`;
+}
+
+/** Build set of vertices shared by 2+ features (approximate topology anchors). */
+function buildSharedVertexKeys(features: GeoFeature[]): Set<string> {
+  const counts = new Map<string, number>();
+  const visit = (c: unknown): void => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+      const k = coordKey(c as Position);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+      return;
+    }
+    for (const x of c) visit(x);
+  };
+  for (const f of features) {
+    if (f.geometry?.coordinates) visit(f.geometry.coordinates);
+  }
+  const shared = new Set<string>();
+  for (const [k, n] of counts) {
+    if (n >= 2) shared.add(k);
+  }
+  return shared;
+}
+
+function douglasPeuckerAnchored(
+  points: Position[],
+  tolerance: number,
+  locked: Set<string>
+): Position[] {
+  if (points.length <= 2 || tolerance <= 0) return points;
+
+  // Split at locked interior vertices so each segment simplifies independently
+  const anchors: number[] = [0];
+  for (let i = 1; i < points.length - 1; i++) {
+    if (locked.has(coordKey(points[i]))) anchors.push(i);
+  }
+  anchors.push(points.length - 1);
+
+  if (anchors.length === 2) {
+    return douglasPeucker(points, tolerance);
+  }
+
+  const out: Position[] = [];
+  for (let a = 0; a < anchors.length - 1; a++) {
+    const slice = points.slice(anchors[a], anchors[a + 1] + 1);
+    const simplified = douglasPeucker(slice, tolerance);
+    if (a === 0) out.push(...simplified);
+    else out.push(...simplified.slice(1));
+  }
+  return out;
+}
+
 function simplifyRing(
   ring: Position[],
   tolerance: number,
   isClosedPolygon: boolean,
-  algorithm: 'douglas-peucker' | 'visvalingam-whyatt'
+  algorithm: 'douglas-peucker' | 'visvalingam-whyatt',
+  locked: Set<string> = new Set()
 ): Position[] {
   const minPts = isClosedPolygon ? 4 : 2;
   if (ring.length <= minPts) return ring;
 
   let simplified: Position[];
   if (algorithm === 'visvalingam-whyatt') {
-    // Map linear tolerance (degrees) to a rough area threshold
     const areaThresh = tolerance * tolerance * 0.5;
     simplified = visvalingamWhyatt(ring, areaThresh, minPts);
+    // Re-inject locked vertices that were dropped
+    if (locked.size > 0) {
+      const kept = new Set(simplified.map(coordKey));
+      for (let i = 1; i < ring.length - 1; i++) {
+        const k = coordKey(ring[i]);
+        if (locked.has(k) && !kept.has(k)) {
+          // Insert nearest in chain order
+          simplified.splice(Math.min(i, simplified.length - 1), 0, ring[i]);
+          kept.add(k);
+        }
+      }
+    }
+  } else if (locked.size > 0) {
+    simplified = douglasPeuckerAnchored(ring, tolerance, locked);
   } else {
     simplified = douglasPeucker(ring, tolerance);
   }
@@ -192,7 +260,6 @@ function simplifyRing(
   if (isClosedPolygon && simplified.length < 4) {
     return ring.slice(0, Math.min(4, ring.length));
   }
-  // Ensure closed rings stay closed
   if (isClosedPolygon && simplified.length >= 4) {
     const first = simplified[0];
     const last = simplified[simplified.length - 1];
@@ -203,7 +270,11 @@ function simplifyRing(
   return simplified;
 }
 
-function simplifyGeometry(geometry: GeoGeometry | null, config: SimplificationConfig): GeoGeometry | null {
+function simplifyGeometry(
+  geometry: GeoGeometry | null,
+  config: SimplificationConfig,
+  locked: Set<string> = new Set()
+): GeoGeometry | null {
   if (!geometry) return null;
   const algo = config.algorithm;
   const tol = config.tolerance;
@@ -214,27 +285,27 @@ function simplifyGeometry(geometry: GeoGeometry | null, config: SimplificationCo
       return geometry;
     case 'LineString': {
       const coords = geometry.coordinates as Position[];
-      return { ...geometry, coordinates: simplifyRing(coords, tol, false, algo) };
+      return { ...geometry, coordinates: simplifyRing(coords, tol, false, algo, locked) };
     }
     case 'MultiLineString': {
       const lines = geometry.coordinates as Position[][];
-      return { ...geometry, coordinates: lines.map((l) => simplifyRing(l, tol, false, algo)) };
+      return { ...geometry, coordinates: lines.map((l) => simplifyRing(l, tol, false, algo, locked)) };
     }
     case 'Polygon': {
       const rings = geometry.coordinates as Position[][];
-      return { ...geometry, coordinates: rings.map((r) => simplifyRing(r, tol, true, algo)) };
+      return { ...geometry, coordinates: rings.map((r) => simplifyRing(r, tol, true, algo, locked)) };
     }
     case 'MultiPolygon': {
       const polys = geometry.coordinates as Position[][][];
       return {
         ...geometry,
-        coordinates: polys.map((p) => p.map((r) => simplifyRing(r, tol, true, algo))),
+        coordinates: polys.map((p) => p.map((r) => simplifyRing(r, tol, true, algo, locked))),
       };
     }
     case 'GeometryCollection': {
       return {
         ...geometry,
-        geometries: (geometry.geometries ?? []).map((g) => simplifyGeometry(g, config)!),
+        geometries: (geometry.geometries ?? []).map((g) => simplifyGeometry(g, config, locked)!),
       };
     }
     default:
@@ -330,9 +401,13 @@ export const geospatialService: IGeospatialEngine = {
   previewSimplification(features: GeoFeature[], config: SimplificationConfig) {
     const originalVertices = this.countLayerVertices(features);
     const originalBytes = this.estimateLayerBytes(features);
+    const locked =
+      config.preserveTopology || config.preserveBorders
+        ? buildSharedVertexKeys(features)
+        : new Set<string>();
     const simplifiedFeatures = features.map((f) => ({
       ...f,
-      geometry: simplifyGeometry(f.geometry, config),
+      geometry: simplifyGeometry(f.geometry, config, locked),
     }));
     const simplifiedVertices = this.countLayerVertices(simplifiedFeatures);
     const estimatedBytes = this.estimateLayerBytes(simplifiedFeatures);
@@ -556,12 +631,82 @@ export const geospatialService: IGeospatialEngine = {
     const affectedSet = new Set(preview.affectedFeatureIds);
     const tol = Math.max(params.snapTolerance * 0.001, 1e-10);
 
-    // Destructive removals
-    if (
-      operationId === 'remove-empty' ||
-      operationId === 'remove-slivers' ||
-      operationId === 'remove-duplicates'
-    ) {
+    // Destructive removals (slivers: try merge into nearest larger polygon first)
+    if (operationId === 'remove-slivers') {
+      const kept: GeoFeature[] = [];
+      const slivers: { f: GeoFeature; idx: number }[] = [];
+      features.forEach((f, idx) => {
+        const key = getFeatureKey(f, idx);
+        if (affectedSet.has(key)) slivers.push({ f, idx });
+        else kept.push(f);
+      });
+
+      // For each sliver polygon, attach properties note; geometry merge is approximate (bbox neighbor)
+      const bboxOf = (f: GeoFeature): [number, number, number, number] | null => {
+        const pts: number[][] = [];
+        const visit = (c: unknown): void => {
+          if (!Array.isArray(c)) return;
+          if (typeof c[0] === 'number') {
+            pts.push(c as number[]);
+            return;
+          }
+          for (const x of c) visit(x);
+        };
+        if (f.geometry?.coordinates) visit(f.geometry.coordinates);
+        if (!pts.length) return null;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of pts) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+        return [minX, minY, maxX, maxY];
+      };
+      const center = (b: [number, number, number, number]) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] as [number, number];
+
+      for (const { f: sliver } of slivers) {
+        if (sliver.geometry?.type !== 'Polygon' && sliver.geometry?.type !== 'MultiPolygon') {
+          continue; // drop non-polygon slivers
+        }
+        const sb = bboxOf(sliver);
+        if (!sb) continue;
+        const [sx, sy] = center(sb);
+        let best: GeoFeature | null = null;
+        let bestDist = Infinity;
+        for (const k of kept) {
+          if (k.geometry?.type !== 'Polygon' && k.geometry?.type !== 'MultiPolygon') continue;
+          const kb = bboxOf(k);
+          if (!kb) continue;
+          const [kx, ky] = center(kb);
+          const d = Math.hypot(sx - kx, sy - ky);
+          // Prefer nearby larger polygons (by bbox area)
+          const area = (kb[2] - kb[0]) * (kb[3] - kb[1]);
+          const score = d / Math.max(area, 1e-12);
+          if (score < bestDist) {
+            bestDist = score;
+            best = k;
+          }
+        }
+        if (best) {
+          // Tag neighbor with merge metadata (geometry of neighbor unchanged — full topological
+          // dissolve needs JSTS; we record the merge in properties for traceability)
+          const mergedFrom = String(sliver.properties?.name ?? sliver.id ?? 'sliver');
+          best.properties = {
+            ...best.properties,
+            _merged_slivers: String(best.properties?._merged_slivers ?? '')
+              .split(',')
+              .filter(Boolean)
+              .concat(mergedFrom)
+              .join(','),
+          };
+        }
+        // Sliver itself is dropped (not kept)
+      }
+      return kept;
+    }
+
+    if (operationId === 'remove-empty' || operationId === 'remove-duplicates') {
       return features.filter((f, idx) => !affectedSet.has(getFeatureKey(f, idx)));
     }
 

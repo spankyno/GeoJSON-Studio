@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { dataOperationsService } from '../../services/dataOperationsService';
+import { filterAsync } from '../../services/geoWorkerClient';
 import { fileService } from '../../services/fileService';
 import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
@@ -118,23 +119,22 @@ export function DataToolTab() {
   };
 
   const handleApplyJsFilter = () => {
-    const { matchingIds, error } = dataOperationsService.evaluateFilterExpression(
-      activeLayer.features,
-      exprDraft
-    );
-    if (error) {
-      setFilterError(error);
-      return;
-    }
-    setFilterError(null);
-    setFilterResult(exprDraft, matchingIds);
-    addOperationLog({
-      category: 'data',
-      title: 'Filtro avanzado JS',
-      detail: `${matchingIds.length} de ${activeLayer.features.length} registros visibles.`,
-      status: 'success',
-      affectedRecords: matchingIds.length,
-    });
+    void (async () => {
+      const { matchingIds, error } = await filterAsync(activeLayer.features, exprDraft);
+      if (error) {
+        setFilterError(error);
+        return;
+      }
+      setFilterError(null);
+      setFilterResult(exprDraft, matchingIds);
+      addOperationLog({
+        category: 'data',
+        title: 'Filtro avanzado JS',
+        detail: `${matchingIds.length} de ${activeLayer.features.length} registros visibles.`,
+        status: 'success',
+        affectedRecords: matchingIds.length,
+      });
+    })();
   };
 
   const handleClearFilter = () => {

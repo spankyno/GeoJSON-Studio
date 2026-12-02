@@ -31,13 +31,6 @@ const FORMAT_OPTIONS: Array<{
     icon: <Layers className="w-4 h-4 text-teal-500" />,
   },
   {
-    id: 'shapefile',
-    label: 'Shapefile',
-    ext: '.shp.json',
-    desc: 'Paquete compatible con flujos ESRI Shapefile.',
-    icon: <Layers className="w-4 h-4 text-amber-500" />,
-  },
-  {
     id: 'csv',
     label: 'CSV',
     ext: '.csv',
@@ -243,9 +236,11 @@ export function ExportWizardModal() {
                     disabled={format === 'csv' || format === 'svg'}
                     className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] text-xs outline-none disabled:opacity-40"
                   >
-                    <option value="EPSG:4326">EPSG:4326</option>
-                    <option value="EPSG:3857">EPSG:3857</option>
-                    <option value="EPSG:25830">EPSG:25830</option>
+                    <option value="EPSG:4326">EPSG:4326 (WGS84)</option>
+                    <option value="EPSG:3857">EPSG:3857 (Web Mercator)</option>
+                    <option value="EPSG:25829">EPSG:25829 (ETRS89 / UTM 29N)</option>
+                    <option value="EPSG:25830">EPSG:25830 (ETRS89 / UTM 30N)</option>
+                    <option value="EPSG:25831">EPSG:25831 (ETRS89 / UTM 31N)</option>
                   </select>
                 </div>
 

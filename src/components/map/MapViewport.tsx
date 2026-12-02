@@ -15,6 +15,10 @@ import {
   X,
 } from 'lucide-react';
 import { fileService } from '../../services/fileService';
+import { MapLegend } from './MapLegend';
+import { FeatureSpatialIndex } from '../../core/spatial/featureIndex';
+import { resolveFeatureColor } from '../../core/style/classifier';
+import { normalizeCrs, toWgs84 } from '../../core/projections/crs';
 import { geospatialService, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { BasemapStyle, GeoFeature, MapTool, Position } from '../../types/gis';
@@ -72,6 +76,7 @@ export function MapViewport() {
   const mapCenter = useStudioStore((s) => s.mapCenter);
   const mapZoom = useStudioStore((s) => s.mapZoom);
   const fitBoundsTick = useStudioStore((s) => s.fitBoundsTick);
+  const fitBoundsMode = useStudioStore((s) => s.fitBoundsMode);
   const zoomStepDelta = useStudioStore((s) => s.zoomStepDelta);
   const simplificationConfig = useStudioStore((s) => s.simplificationConfig);
   const cleaningPreview = useStudioStore((s) => s.cleaningPreview);
@@ -113,6 +118,11 @@ export function MapViewport() {
     () => layers.find((l) => l.id === activeLayerId),
     [layers, activeLayerId]
   );
+
+  const spatialIndex = useMemo(() => {
+    if (!activeLayer) return null;
+    return new FeatureSpatialIndex(activeLayer.features, 0.02);
+  }, [activeLayer]);
 
   // Compute simplification preview features when active
   const simplificationPreviewData = useMemo(() => {
@@ -167,33 +177,76 @@ export function MapViewport() {
     [mapCenter, mapZoom, size]
   );
 
-  // Fit bounds handler
+  // Fit bounds: all visible layers, or only the active layer
+  const fitToFeatures = useCallback(
+    (features: typeof layers[0]['features'], sourceCrs = 'EPSG:4326') => {
+      // Projected layers: convert vertices to WGS84 before computing geographic bbox
+      let bbox = geospatialService.computeBoundingBox(features);
+      if (normalizeCrs(sourceCrs) !== 'EPSG:4326' && features.length > 0) {
+        const converted = features.map((f) => {
+          if (!f.geometry?.coordinates) return f;
+          const visit = (c: unknown): unknown => {
+            if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') {
+              return toWgs84(c as number[], sourceCrs);
+            }
+            if (Array.isArray(c)) return c.map(visit);
+            return c;
+          };
+          return {
+            ...f,
+            geometry: f.geometry
+              ? { ...f.geometry, coordinates: visit(f.geometry.coordinates) }
+              : null,
+          };
+        });
+        bbox = geospatialService.computeBoundingBox(converted);
+      }
+      if (!bbox) return;
+
+      const [minLon, minLat, maxLon, maxLat] = bbox;
+      // Point layers / tiny bbox: pad slightly
+      const padLon = maxLon - minLon < 1e-8 ? 0.01 : 0;
+      const padLat = maxLat - minLat < 1e-8 ? 0.01 : 0;
+      const minLonP = minLon - padLon;
+      const maxLonP = maxLon + padLon;
+      const minLatP = minLat - padLat;
+      const maxLatP = maxLat + padLat;
+      const centerLon = (minLonP + maxLonP) / 2;
+      const centerLat = (minLatP + maxLatP) / 2;
+
+      let bestZoom = 14;
+      for (let z = 17; z >= 2; z -= 0.25) {
+        const dx = Math.abs(lonToX(maxLonP, z) - lonToX(minLonP, z));
+        const dy = Math.abs(latToY(minLatP, z) - latToY(maxLatP, z));
+        if (dx < size.width * 0.72 && dy < size.height * 0.72) {
+          bestZoom = z;
+          break;
+        }
+      }
+      setMapView([centerLon, centerLat], bestZoom);
+    },
+    [size, setMapView]
+  );
+
   const fitAllLayers = useCallback(() => {
     const visibleFeatures = layers.filter((l) => l.visible).flatMap((l) => l.features);
     const target = visibleFeatures.length > 0 ? visibleFeatures : layers.flatMap((l) => l.features);
-    const bbox = geospatialService.computeBoundingBox(target);
-    if (!bbox) return;
+    fitToFeatures(target);
+  }, [layers, fitToFeatures]);
 
-    const [minLon, minLat, maxLon, maxLat] = bbox;
-    const centerLon = (minLon + maxLon) / 2;
-    const centerLat = (minLat + maxLat) / 2;
-
-    // Find optimal zoom
-    let bestZoom = 14;
-    for (let z = 17; z >= 2; z -= 0.25) {
-      const dx = Math.abs(lonToX(maxLon, z) - lonToX(minLon, z));
-      const dy = Math.abs(latToY(minLat, z) - latToY(maxLat, z));
-      if (dx < size.width * 0.72 && dy < size.height * 0.72) {
-        bestZoom = z;
-        break;
-      }
+  const fitActiveLayer = useCallback(() => {
+    const layer = layers.find((l) => l.id === activeLayerId);
+    if (layer && layer.features.length > 0) {
+      fitToFeatures(layer.features, layer.crs);
+    } else {
+      fitAllLayers();
     }
-    setMapView([centerLon, centerLat], bestZoom);
-  }, [layers, size, setMapView]);
+  }, [layers, activeLayerId, fitToFeatures, fitAllLayers]);
 
   useEffect(() => {
     if (fitBoundsTick > 0) {
-      fitAllLayers();
+      if (fitBoundsMode === 'active') fitActiveLayer();
+      else fitAllLayers();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitBoundsTick]);
@@ -335,7 +388,7 @@ export function MapViewport() {
       }
     }
 
-    // Helper to draw a GeoFeature
+    // Helper to draw a GeoFeature (coordinates may be in layer CRS)
     const drawFeature = (
       feature: GeoFeature,
       strokeColor: string,
@@ -343,10 +396,16 @@ export function MapViewport() {
       lineWidth: number,
       dashed = false,
       drawVertices = false,
-      pointRadius = 5
+      pointRadius = 5,
+      sourceCrs = 'EPSG:4326'
     ) => {
       const geom = feature.geometry;
       if (!geom) return;
+      const crs = normalizeCrs(sourceCrs || 'EPSG:4326');
+      const toLonLat = (pt: Position): [number, number] => {
+        if (crs === 'EPSG:4326') return [pt[0], pt[1]];
+        return toWgs84(pt, crs);
+      };
 
       ctx.save();
       if (dashed) ctx.setLineDash([5, 4]);
@@ -358,7 +417,8 @@ export function MapViewport() {
 
       const drawRingPath = (ring: Position[]) => {
         ring.forEach((pt, i) => {
-          const [sx, sy] = lonLatToScreen(pt[0], pt[1]);
+          const [lon, lat] = toLonLat(pt);
+          const [sx, sy] = lonLatToScreen(lon, lat);
           if (i === 0) ctx.moveTo(sx, sy);
           else ctx.lineTo(sx, sy);
         });
@@ -369,7 +429,8 @@ export function MapViewport() {
         ctx.strokeStyle = strokeColor;
         ctx.lineWidth = 1.5;
         for (const pt of pts) {
-          const [sx, sy] = lonLatToScreen(pt[0], pt[1]);
+          const [lon, lat] = toLonLat(pt);
+          const [sx, sy] = lonLatToScreen(lon, lat);
           ctx.beginPath();
           ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
           ctx.fill();
@@ -379,7 +440,7 @@ export function MapViewport() {
 
       switch (geom.type) {
         case 'Point': {
-          const [lon, lat] = geom.coordinates as Position;
+          const [lon, lat] = toLonLat(geom.coordinates as Position);
           const [sx, sy] = lonLatToScreen(lon, lat);
           ctx.beginPath();
           ctx.arc(sx, sy, pointRadius, 0, Math.PI * 2);
@@ -469,27 +530,30 @@ export function MapViewport() {
             1.5,
             true,
             false,
-            4
+            4,
+            layer.crs
           );
           return;
         }
 
+        const themed = resolveFeatureColor(feature, layer.style, layer.color);
         drawFeature(
           feature,
           isCleaningHit
             ? '#f43f5e'
             : isSelected
               ? '#38bdf8'
-              : hexToRgba(layer.color, Math.min(1, baseAlpha + 0.25)),
+              : hexToRgba(themed, Math.min(1, baseAlpha + 0.25)),
           isCleaningHit
             ? 'rgba(244, 63, 94, 0.35)'
             : isSelected
               ? 'rgba(56, 189, 248, 0.42)'
-              : hexToRgba(layer.color, baseAlpha * 0.45),
+              : hexToRgba(themed, baseAlpha * 0.45),
           isSelected || isCleaningHit ? 2.8 : 1.6,
           false,
           isSelected && preferences.showVertexHandles,
-          isSelected ? 7 : 5.5
+          isSelected ? 7 : 5.5,
+          layer.crs
         );
       });
     }
@@ -649,14 +713,19 @@ export function MapViewport() {
       if (!activeLayer || !activeLayer.visible) return;
       const [lon, lat] = screenToLonLat(sx, sy);
       const [lonTol] = screenToLonLat(sx + 8, sy);
-      const tolDeg = Math.abs(lonTol - lon);
+      const tolDeg = Math.abs(lonTol - lon) || 0.0001;
 
-      // Search in reverse draw order (topmost feature first)
+      // Spatial index narrows candidates; precise hit-test only on those
       let hitKey: string | null = null;
-      for (let i = activeLayer.features.length - 1; i >= 0; i--) {
-        const f = activeLayer.features[i];
-        if (geospatialService.hitTestPoint(f, lon, lat, tolDeg)) {
-          hitKey = getFeatureKey(f, i);
+      const candidates = spatialIndex
+        ? spatialIndex.searchPoint(lon, lat, Math.max(tolDeg * 2, 0.0005))
+        : activeLayer.features.map((_, i) => ({ id: getFeatureKey(activeLayer.features[i], i), index: i }));
+      // Topmost first
+      const ordered = [...candidates].sort((a, b) => b.index - a.index);
+      for (const c of ordered) {
+        const f = activeLayer.features[c.index];
+        if (f && geospatialService.hitTestPoint(f, lon, lat, tolDeg)) {
+          hitKey = c.id;
           break;
         }
       }
@@ -678,10 +747,21 @@ export function MapViewport() {
       if (Math.abs(maxX - minX) > 4 && Math.abs(maxY - minY) > 4 && activeLayer) {
         const [minLon, maxLat] = screenToLonLat(minX, minY);
         const [maxLon, minLat] = screenToLonLat(maxX, maxY);
-        const matched = activeLayer.features
-          .map((f, i) => ({ f, key: getFeatureKey(f, i) }))
-          .filter(({ f }) => geospatialService.intersectsBBox(f, [minLon, minLat, maxLon, maxLat]))
-          .map(({ key }) => key);
+        const bbox: [number, number, number, number] = [
+          Math.min(minLon, maxLon),
+          Math.min(minLat, maxLat),
+          Math.max(minLon, maxLon),
+          Math.max(minLat, maxLat),
+        ];
+        const candidates = spatialIndex
+          ? spatialIndex.search(bbox)
+          : activeLayer.features.map((_, i) => ({ id: getFeatureKey(activeLayer.features[i], i), index: i }));
+        const matched = candidates
+          .filter((c) => {
+            const f = activeLayer.features[c.index];
+            return f && geospatialService.intersectsBBox(f, bbox);
+          })
+          .map((c) => c.id);
         setSelectedFeatureIds(matched);
       }
       setRectBox(null);
@@ -712,7 +792,7 @@ export function MapViewport() {
     setIsDraggingFile(false);
     if (e.dataTransfer.files?.length) {
       try {
-        const imported = await fileService.parseGeoJsonFiles(e.dataTransfer.files, layers.length);
+        const imported = await fileService.parseImportFiles(e.dataTransfer.files, layers.length);
         importLayers(imported);
       } catch (err) {
         addToast({
@@ -754,6 +834,7 @@ export function MapViewport() {
       onDrop={handleDrop}
       className="relative flex-1 w-full h-full overflow-hidden bg-zinc-100 dark:bg-[#101216] select-none"
     >
+      <MapLegend />
       <canvas
         ref={canvasRef}
         onMouseDown={handleMouseDown}

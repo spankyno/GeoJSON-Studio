@@ -45,7 +45,7 @@ export function TopBar() {
   const handleOpenFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     try {
-      const parsed = await fileService.parseGeoJsonFiles(files, layers.length);
+      const parsed = await fileService.parseImportFiles(files, layers.length);
       importLayers(parsed);
     } catch (err) {
       addToast({
@@ -141,7 +141,7 @@ export function TopBar() {
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".geojson,.json,application/geo+json,application/json"
+          accept=".geojson,.json,.csv,.topojson,application/geo+json,application/json,text/csv"
           className="hidden"
           onChange={(e) => {
             handleOpenFiles(e.target.files);

@@ -36,6 +36,20 @@ export interface GeoFeatureCollection {
 
 export type LayerGeometryCategory = 'Point' | 'LineString' | 'Polygon' | 'Mixed' | 'Empty';
 
+export type StyleMode = 'single' | 'categorized' | 'graduated';
+export type GraduatedMethod = 'equal-interval' | 'quantile';
+
+export interface LayerStyleConfig {
+  mode: StyleMode;
+  field?: string;
+  singleColor?: string;
+  categories?: Record<string, string>;
+  breaks?: number[];
+  colors?: string[];
+  method?: GraduatedMethod;
+  classCount?: number;
+}
+
 export interface GeoLayer {
   id: string;
   name: string;
@@ -43,6 +57,7 @@ export interface GeoLayer {
   locked: boolean;
   color: string;
   opacity: number; // 0 to 1
+  style?: LayerStyleConfig;
   crs: string;
   features: GeoFeature[];
   geometryType: LayerGeometryCategory;

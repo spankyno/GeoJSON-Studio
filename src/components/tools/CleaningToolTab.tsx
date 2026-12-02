@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, Play, Sparkles, X } from 'lucide-react';
+import { cleanAsync } from '../../services/geoWorkerClient';
 import { geospatialService } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { CleaningOperationId } from '../../types/gis';
@@ -104,26 +105,28 @@ export function CleaningToolTab() {
       return;
     }
     startTaskWithProgress(`Ejecutando: ${activeMeta.label}`, () => {
-      const next = geospatialService.applyCleaning(activeLayer.features, selectedOp, cleaningParams);
-      const preview = geospatialService.previewCleaning(
-        activeLayer.features,
-        selectedOp,
-        cleaningParams
-      );
-      replaceActiveLayerFeatures(next, activeMeta.label, preview.summary);
-      setCleaningPreview(null);
-      addOperationLog({
-        category: 'cleaning',
-        title: activeMeta.label,
-        detail: preview.summary,
-        status: 'success',
-        affectedRecords: preview.affectedCount,
-      });
-      addToast({
-        type: 'success',
-        title: 'Limpieza aplicada',
-        message: preview.summary,
-      });
+      void (async () => {
+        const preview = geospatialService.previewCleaning(
+          activeLayer.features,
+          selectedOp,
+          cleaningParams
+        );
+        const next = await cleanAsync(activeLayer.features, selectedOp, cleaningParams);
+        replaceActiveLayerFeatures(next, activeMeta.label, preview.summary);
+        setCleaningPreview(null);
+        addOperationLog({
+          category: 'cleaning',
+          title: activeMeta.label,
+          detail: preview.summary,
+          status: 'success',
+          affectedRecords: preview.affectedCount,
+        });
+        addToast({
+          type: 'success',
+          title: 'Limpieza aplicada',
+          message: preview.summary,
+        });
+      })();
     });
   };
 

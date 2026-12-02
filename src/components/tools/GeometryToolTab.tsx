@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Compass, Crosshair, Layers, ShieldCheck } from 'lucide-react';
+import { StylePanel } from './StylePanel';
+import { CRS_LABELS, normalizeCrs, reprojectGeometry, SUPPORTED_EXPORT_CRS } from '../../core/projections/crs';
 import { geospatialService } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { GeoFeature } from '../../types/gis';
@@ -8,6 +10,9 @@ export function GeometryToolTab() {
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const importLayers = useStudioStore((s) => s.importLayers);
+  const replaceActiveLayerFeatures = useStudioStore((s) => s.replaceActiveLayerFeatures);
+  const updateLayerCrs = useStudioStore((s) => s.updateLayerCrs);
+  const triggerFitBounds = useStudioStore((s) => s.triggerFitBounds);
   const startTaskWithProgress = useStudioStore((s) => s.startTaskWithProgress);
   const addOperationLog = useStudioStore((s) => s.addOperationLog);
   const addToast = useStudioStore((s) => s.addToast);
@@ -203,17 +208,49 @@ export function GeometryToolTab() {
         >
           <option value="EPSG:4326">EPSG:4326 — WGS 84 (Geográficas)</option>
           <option value="EPSG:3857">EPSG:3857 — Web Mercator</option>
-          <option value="EPSG:25830">EPSG:25830 — ETRS89 / UTM Zona 30N</option>
-          <option value="EPSG:4258">EPSG:4258 — ETRS89</option>
+          <option value="EPSG:25829">EPSG:25829 — ETRS89 / UTM 29N</option>
+          <option value="EPSG:25830">EPSG:25830 — ETRS89 / UTM 30N</option>
+          <option value="EPSG:25831">EPSG:25831 — ETRS89 / UTM 31N</option>
         </select>
         <button
           type="button"
-          onClick={() =>
-            handleEnginePreviewAction(
-              'Reproyección CRS',
-              `Transformación ${activeLayer.crs} → ${targetCrs} preparada.`
-            )
-          }
+          onClick={() => {
+            if (activeLayer.locked) {
+              addToast({ type: 'warning', title: 'Capa bloqueada' });
+              return;
+            }
+            const from = normalizeCrs(activeLayer.crs || 'EPSG:4326');
+            const to = normalizeCrs(targetCrs);
+            if (from === to) {
+              addToast({ type: 'info', title: 'Misma CRS', message: 'No hay transformación que aplicar.' });
+              return;
+            }
+            startTaskWithProgress(`Reproyectando → ${to}`, () => {
+              const next = activeLayer.features.map((f) => ({
+                ...f,
+                geometry: reprojectGeometry(f.geometry as never, from, to) as typeof f.geometry,
+              }));
+              replaceActiveLayerFeatures(
+                next,
+                `Reproyección ${from} → ${to}`,
+                `${next.length} geometrías transformadas.`
+              );
+              updateLayerCrs(activeLayer.id, to);
+              triggerFitBounds('active');
+              addOperationLog({
+                category: 'layer',
+                title: 'Reproyección CRS',
+                detail: `${from} → ${to} · ${next.length} features`,
+                status: 'success',
+                affectedRecords: next.length,
+              });
+              addToast({
+                type: 'success',
+                title: 'Capa reproyectada',
+                message: `${CRS_LABELS[to] ?? to}`,
+              });
+            });
+          }}
           className="w-full py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200 font-medium transition-colors"
         >
           Reproyectar capa
@@ -255,6 +292,8 @@ export function GeometryToolTab() {
           </button>
         </div>
       </section>
+
+      <StylePanel />
     </div>
   );
 }

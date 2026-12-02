@@ -1,8 +1,18 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Minimize2, Play } from 'lucide-react';
 import { geospatialService } from '../../services/geospatialService';
+import { simplifyInWorker } from '../../services/geoWorkerClient';
 import { useStudioStore } from '../../store/useStudioStore';
-import { SimplificationAlgorithm } from '../../types/gis';
+import { SimplificationAlgorithm, SimplificationMetrics, GeoFeature } from '../../types/gis';
+
+const emptyMetrics: SimplificationMetrics = {
+  originalVertices: 0,
+  simplifiedVertices: 0,
+  removedVerticesPercent: 0,
+  originalBytes: 0,
+  estimatedBytes: 0,
+  reductionPercent: 0,
+};
 
 export function SimplificationToolTab() {
   const layers = useStudioStore((s) => s.layers);
@@ -16,14 +26,56 @@ export function SimplificationToolTab() {
 
   const activeLayer = layers.find((l) => l.id === activeLayerId);
 
-  const previewResult = useMemo(() => {
-    if (!activeLayer) return null;
-    return geospatialService.previewSimplification(activeLayer.features, simplificationConfig);
-  }, [activeLayer, simplificationConfig]);
+  const [debouncedConfig, setDebouncedConfig] = useState(simplificationConfig);
+  const [previewResult, setPreviewResult] = useState<{
+    simplifiedFeatures: GeoFeature[];
+    metrics: SimplificationMetrics;
+  } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const genRef = useRef(0);
 
-  if (!activeLayer || !previewResult) return null;
+  // Debounce slider / config changes (180ms)
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedConfig(simplificationConfig), 180);
+    return () => window.clearTimeout(t);
+  }, [simplificationConfig]);
 
-  const { metrics, simplifiedFeatures } = previewResult;
+  // Async preview (worker for large layers)
+  useEffect(() => {
+    if (!activeLayer) {
+      setPreviewResult(null);
+      return;
+    }
+    const gen = ++genRef.current;
+    setPreviewing(true);
+    let cancelled = false;
+
+    const run = async () => {
+      try {
+        const result = await simplifyInWorker(activeLayer.features, debouncedConfig);
+        if (!cancelled && gen === genRef.current) {
+          setPreviewResult(result);
+        }
+      } catch {
+        if (!cancelled && gen === genRef.current) {
+          setPreviewResult(
+            geospatialService.previewSimplification(activeLayer.features, debouncedConfig)
+          );
+        }
+      } finally {
+        if (!cancelled && gen === genRef.current) setPreviewing(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLayer, debouncedConfig]);
+
+  if (!activeLayer) return null;
+
+  const metrics = previewResult?.metrics ?? emptyMetrics;
+  const simplifiedFeatures = previewResult?.simplifiedFeatures ?? activeLayer.features;
 
   const handleApply = () => {
     if (activeLayer.locked) {
@@ -32,24 +84,27 @@ export function SimplificationToolTab() {
     }
 
     startTaskWithProgress(`Simplificando "${activeLayer.name}"`, () => {
-      replaceActiveLayerFeatures(
-        simplifiedFeatures,
-        `Simplificación (${simplificationConfig.algorithm})`,
-        `Tolerancia ${simplificationConfig.tolerance.toFixed(4)}° · -${metrics.removedVerticesPercent}% vértices.`
-      );
-      setSimplificationConfig({ previewActive: false });
-      addOperationLog({
-        category: 'simplification',
-        title: `Simplificación ${simplificationConfig.algorithm}`,
-        detail: `${metrics.originalVertices} → ${metrics.simplifiedVertices} vértices (-${metrics.removedVerticesPercent}%).`,
-        status: 'success',
-        affectedRecords: activeLayer.features.length,
-      });
-      addToast({
-        type: 'success',
-        title: 'Geometrías simplificadas',
-        message: `Reducción del ${metrics.reductionPercent}% en peso estimado.`,
-      });
+      void (async () => {
+        const result = await simplifyInWorker(activeLayer.features, simplificationConfig);
+        replaceActiveLayerFeatures(
+          result.simplifiedFeatures,
+          `Simplificación (${simplificationConfig.algorithm})`,
+          `Tolerancia ${simplificationConfig.tolerance.toFixed(4)}° · -${result.metrics.removedVerticesPercent}% vértices.`
+        );
+        setSimplificationConfig({ previewActive: false });
+        addOperationLog({
+          category: 'simplification',
+          title: `Simplificación ${simplificationConfig.algorithm}`,
+          detail: `${result.metrics.originalVertices} → ${result.metrics.simplifiedVertices} vértices (-${result.metrics.removedVerticesPercent}%).`,
+          status: 'success',
+          affectedRecords: activeLayer.features.length,
+        });
+        addToast({
+          type: 'success',
+          title: 'Geometrías simplificadas',
+          message: `Reducción del ${result.metrics.reductionPercent}% en peso estimado.`,
+        });
+      })();
     });
   };
 
