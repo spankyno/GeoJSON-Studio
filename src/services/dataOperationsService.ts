@@ -131,12 +131,52 @@ export const dataOperationsService = {
     };
 
     try {
-      // 1. SELECT
-      const selectMatch = cleanSql.match(/^SELECT\s+(.+?)\s+FROM\s+features(?:\s+WHERE\s+(.+))?$/i);
+      // 1. SELECT  [... WHERE ...] [ORDER BY properties.x [ASC|DESC]] [LIMIT n]
+      const selectMatch = cleanSql.match(
+        /^SELECT\s+(.+?)\s+FROM\s+features(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+properties\.([a-zA-Z0-9_]+)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?$/i
+      );
       if (selectMatch) {
         const selectColsRaw = selectMatch[1].trim();
         const whereClause = selectMatch[2];
-        const matched = features.filter((f) => matchWhere(f, whereClause));
+        const orderField = selectMatch[3];
+        const orderDir = (selectMatch[4] || 'ASC').toUpperCase();
+        const limitN = selectMatch[5] ? Number(selectMatch[5]) : undefined;
+
+        let matched = features.filter((f) => matchWhere(f, whereClause));
+
+        // COUNT(*)
+        if (/^count\s*\(\s*\*\s*\)$/i.test(selectColsRaw)) {
+          return {
+            result: {
+              query,
+              type: 'SELECT',
+              columns: ['count'],
+              rows: [{ count: matched.length }],
+              affectedCount: 1,
+              executionMs: Math.round((performance.now() - start) * 100) / 100,
+              message: `COUNT(*) = ${matched.length}`,
+            },
+          };
+        }
+
+        if (orderField) {
+          matched = [...matched].sort((a, b) => {
+            const va = a.properties?.[orderField];
+            const vb = b.properties?.[orderField];
+            if (va == null && vb == null) return 0;
+            if (va == null) return 1;
+            if (vb == null) return -1;
+            if (typeof va === 'number' && typeof vb === 'number') {
+              return orderDir === 'DESC' ? vb - va : va - vb;
+            }
+            const cmp = String(va).localeCompare(String(vb), 'es', { sensitivity: 'base' });
+            return orderDir === 'DESC' ? -cmp : cmp;
+          });
+        }
+
+        if (limitN !== undefined && Number.isFinite(limitN)) {
+          matched = matched.slice(0, Math.max(0, limitN));
+        }
 
         const allKeys = Array.from(
           new Set(matched.flatMap((f) => Object.keys(f.properties ?? {})))

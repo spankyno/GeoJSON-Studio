@@ -365,6 +365,7 @@ export const geospatialService: IGeospatialEngine = {
   ): CleaningPreviewResult {
     const affectedFeatureIds: string[] = [];
     const details: string[] = [];
+    const tol = Math.max(params.snapTolerance * 0.001, 1e-10);
 
     features.forEach((f, idx) => {
       const key = getFeatureKey(f, idx);
@@ -380,14 +381,18 @@ export const geospatialService: IGeospatialEngine = {
           break;
         }
         case 'remove-slivers': {
-          if (geom?.type === 'Polygon') {
-            const rings = geom.coordinates as Position[][];
-            const area = rings[0] ? ringAreaApprox(rings[0]) : 0;
-            // Compare with threshold scaled to degrees^2
+          if (geom?.type === 'Polygon' || geom?.type === 'MultiPolygon') {
+            const area =
+              geom.type === 'Polygon'
+                ? ringAreaApprox((geom.coordinates as Position[][])[0] ?? [])
+                : (geom.coordinates as Position[][][]).reduce(
+                    (acc, poly) => acc + ringAreaApprox(poly[0] ?? []),
+                    0
+                  );
             if (area < params.sliverAreaThreshold * 0.0001) {
               affectedFeatureIds.push(key);
               details.push(
-                `Registro #${key} (${f.properties?.name ?? 'Sin nombre'}): área residual detectada.`
+                `Registro #${key} (${String(f.properties?.name ?? 'Sin nombre')}): área residual ${area.toExponential(2)}.`
               );
             }
           }
@@ -398,24 +403,32 @@ export const geospatialService: IGeospatialEngine = {
           const firstIdx = features.findIndex((other) => JSON.stringify(other.geometry) === serialized);
           if (firstIdx !== -1 && firstIdx !== idx) {
             affectedFeatureIds.push(key);
-            details.push(`Registro #${key}: geometría duplicada de #${getFeatureKey(features[firstIdx], firstIdx)}.`);
+            details.push(
+              `Registro #${key}: geometría duplicada de #${getFeatureKey(features[firstIdx], firstIdx)}.`
+            );
           }
           break;
         }
         case 'detect-invalid':
         case 'repair-polygons': {
-          if (geom?.type === 'Polygon') {
-            const rings = geom.coordinates as Position[][];
-            const outer = rings[0];
-            if (!outer || outer.length < 4) {
-              affectedFeatureIds.push(key);
-              details.push(`Registro #${key}: anillo con menos de 4 vértices.`);
-            } else {
+          if (geom?.type === 'Polygon' || geom?.type === 'MultiPolygon') {
+            const polys =
+              geom.type === 'Polygon'
+                ? [geom.coordinates as Position[][]]
+                : (geom.coordinates as Position[][][]);
+            for (const rings of polys) {
+              const outer = rings[0];
+              if (!outer || outer.length < 4) {
+                affectedFeatureIds.push(key);
+                details.push(`Registro #${key}: anillo con menos de 4 vértices.`);
+                break;
+              }
               const first = outer[0];
               const last = outer[outer.length - 1];
               if (first[0] !== last[0] || first[1] !== last[1]) {
                 affectedFeatureIds.push(key);
                 details.push(`Registro #${key}: anillo sin cierre topológico.`);
+                break;
               }
             }
           }
@@ -425,10 +438,7 @@ export const geospatialService: IGeospatialEngine = {
           const pts = extractPositions(geom);
           let hasRedundant = false;
           for (let i = 1; i < pts.length; i++) {
-            if (
-              Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) <
-              params.snapTolerance * 0.001
-            ) {
+            if (Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) < tol) {
               hasRedundant = true;
               break;
             }
@@ -440,24 +450,84 @@ export const geospatialService: IGeospatialEngine = {
           break;
         }
         case 'normalize-geometries': {
-          if (geom && (geom.type === 'Polygon' || geom.type === 'LineString' || geom.type === 'Point')) {
-            // Preview readiness count
-          } else if (geom) {
+          if (geom && (geom.type === 'MultiPoint' || geom.type === 'MultiLineString' || geom.type === 'MultiPolygon' || geom.type === 'GeometryCollection')) {
             affectedFeatureIds.push(key);
-            details.push(`Registro #${key}: tipo ${geom.type} normalizable.`);
+            details.push(`Registro #${key}: tipo ${geom.type} candidato a normalización.`);
           }
           break;
         }
-        default: {
-          // Visual engine-ready preview for advanced topological operations
+        case 'fix-self-intersections': {
+          if (geom?.type === 'Polygon' || geom?.type === 'LineString') {
+            const pts = extractPositions(geom);
+            // Heuristic: repeated non-adjacent vertices suggest self-touch/cross
+            const seen = new Map<string, number>();
+            for (let i = 0; i < pts.length; i++) {
+              const k = `${pts[i][0].toFixed(7)},${pts[i][1].toFixed(7)}`;
+              if (seen.has(k) && Math.abs((seen.get(k) ?? 0) - i) > 1) {
+                affectedFeatureIds.push(key);
+                details.push(`Registro #${key}: posible auto-intersección / vértice repetido.`);
+                break;
+              }
+              seen.set(k, i);
+            }
+          }
           break;
         }
+        case 'detect-overlapping-lines': {
+          if (geom?.type === 'LineString' || geom?.type === 'MultiLineString') {
+            const pts = extractPositions(geom);
+            for (let i = 2; i < pts.length; i++) {
+              const d = pointToSegmentDist(
+                pts[i][0],
+                pts[i][1],
+                pts[i - 2][0],
+                pts[i - 2][1],
+                pts[i - 1][0],
+                pts[i - 1][1]
+              );
+              if (d < tol) {
+                affectedFeatureIds.push(key);
+                details.push(`Registro #${key}: tramo colineal / superpuesto detectado.`);
+                break;
+              }
+            }
+          }
+          break;
+        }
+        case 'merge-segments': {
+          if (geom?.type === 'LineString') {
+            const pts = geom.coordinates as Position[];
+            if (pts.length >= 2) {
+              // Mark lines that share endpoints with others (candidates)
+              const start = pts[0];
+              const end = pts[pts.length - 1];
+              const shares = features.some((other, j) => {
+                if (j === idx || other.geometry?.type !== 'LineString') return false;
+                const opts = other.geometry.coordinates as Position[];
+                if (!opts || opts.length < 2) return false;
+                const oStart = opts[0];
+                const oEnd = opts[opts.length - 1];
+                return (
+                  Math.hypot(start[0] - oEnd[0], start[1] - oEnd[1]) < params.mergeMaxGap * 0.001 ||
+                  Math.hypot(end[0] - oStart[0], end[1] - oStart[1]) < params.mergeMaxGap * 0.001
+                );
+              });
+              if (shares) {
+                affectedFeatureIds.push(key);
+                details.push(`Registro #${key}: extremo conectado a otro segmento (candidato a fusión).`);
+              }
+            }
+          }
+          break;
+        }
+        default:
+          break;
       }
     });
 
     const summaryMap: Record<CleaningOperationId, string> = {
       'remove-slivers': `${affectedFeatureIds.length} fragmentos pequeños (slivers) detectados por debajo del umbral.`,
-      'fix-self-intersections': `${affectedFeatureIds.length} auto-intersecciones detectadas listas para reparación.`,
+      'fix-self-intersections': `${affectedFeatureIds.length} auto-intersecciones / vértices repetidos detectados.`,
       'detect-invalid': `${affectedFeatureIds.length} geometrías inválidas identificadas.`,
       'repair-polygons': `${affectedFeatureIds.length} polígonos reparables (cierre/orientación).`,
       'remove-empty': `${affectedFeatureIds.length} geometrías vacías detectadas.`,
@@ -465,7 +535,7 @@ export const geospatialService: IGeospatialEngine = {
       'detect-overlapping-lines': `${affectedFeatureIds.length} segmentos lineales superpuestos detectados.`,
       'merge-segments': `${affectedFeatureIds.length} segmentos candidatos para unión topológica.`,
       'remove-redundant-vertices': `${affectedFeatureIds.length} geometrías con vértices redundantes.`,
-      'normalize-geometries': `${affectedFeatureIds.length} geometrías multipart/mixtas normalizables.`,
+      'normalize-geometries': `${affectedFeatureIds.length} geometrías multipart candidatas a normalización.`,
     };
 
     return {
@@ -473,7 +543,7 @@ export const geospatialService: IGeospatialEngine = {
       affectedCount: affectedFeatureIds.length,
       affectedFeatureIds,
       summary: summaryMap[operationId],
-      details: details.slice(0, 8),
+      details: details.slice(0, 12),
     };
   },
 
@@ -484,7 +554,9 @@ export const geospatialService: IGeospatialEngine = {
   ): GeoFeature[] {
     const preview = this.previewCleaning(features, operationId, params);
     const affectedSet = new Set(preview.affectedFeatureIds);
+    const tol = Math.max(params.snapTolerance * 0.001, 1e-10);
 
+    // Destructive removals
     if (
       operationId === 'remove-empty' ||
       operationId === 'remove-slivers' ||
@@ -493,22 +565,199 @@ export const geospatialService: IGeospatialEngine = {
       return features.filter((f, idx) => !affectedSet.has(getFeatureKey(f, idx)));
     }
 
+    // Repair open rings
     if (operationId === 'repair-polygons') {
       return features.map((f) => {
-        if (f.geometry?.type !== 'Polygon') return f;
-        const rings = (f.geometry.coordinates as Position[][]).map((ring) => {
-          if (ring.length === 0) return ring;
-          const first = ring[0];
-          const last = ring[ring.length - 1];
-          if (first[0] !== last[0] || first[1] !== last[1]) {
-            return [...ring, [...first]];
-          }
-          return ring;
-        });
-        return { ...f, geometry: { ...f.geometry, coordinates: rings } };
+        if (!f.geometry) return f;
+        if (f.geometry.type === 'Polygon') {
+          const rings = (f.geometry.coordinates as Position[][]).map((ring) => {
+            if (ring.length === 0) return ring;
+            const first = ring[0];
+            const last = ring[ring.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) {
+              return [...ring, [first[0], first[1]] as Position];
+            }
+            return ring;
+          });
+          return { ...f, geometry: { ...f.geometry, coordinates: rings } };
+        }
+        if (f.geometry.type === 'MultiPolygon') {
+          const polys = (f.geometry.coordinates as Position[][][]).map((poly) =>
+            poly.map((ring) => {
+              if (ring.length === 0) return ring;
+              const first = ring[0];
+              const last = ring[ring.length - 1];
+              if (first[0] !== last[0] || first[1] !== last[1]) {
+                return [...ring, [first[0], first[1]] as Position];
+              }
+              return ring;
+            })
+          );
+          return { ...f, geometry: { ...f.geometry, coordinates: polys } };
+        }
+        return f;
       });
     }
 
+    // Remove consecutive near-duplicate vertices
+    if (operationId === 'remove-redundant-vertices') {
+      const dedupeRing = (ring: Position[], isClosed: boolean): Position[] => {
+        if (ring.length <= 2) return ring;
+        const out: Position[] = [ring[0]];
+        for (let i = 1; i < ring.length; i++) {
+          const prev = out[out.length - 1];
+          if (Math.hypot(ring[i][0] - prev[0], ring[i][1] - prev[1]) >= tol) {
+            out.push(ring[i]);
+          }
+        }
+        if (isClosed && out.length >= 3) {
+          const first = out[0];
+          const last = out[out.length - 1];
+          if (first[0] !== last[0] || first[1] !== last[1]) {
+            out.push([first[0], first[1]]);
+          }
+        }
+        return out;
+      };
+
+      return features.map((f) => {
+        if (!f.geometry) return f;
+        const g = f.geometry;
+        switch (g.type) {
+          case 'LineString':
+            return {
+              ...f,
+              geometry: { ...g, coordinates: dedupeRing(g.coordinates as Position[], false) },
+            };
+          case 'MultiLineString':
+            return {
+              ...f,
+              geometry: {
+                ...g,
+                coordinates: (g.coordinates as Position[][]).map((r) => dedupeRing(r, false)),
+              },
+            };
+          case 'Polygon':
+            return {
+              ...f,
+              geometry: {
+                ...g,
+                coordinates: (g.coordinates as Position[][]).map((r) => dedupeRing(r, true)),
+              },
+            };
+          case 'MultiPolygon':
+            return {
+              ...f,
+              geometry: {
+                ...g,
+                coordinates: (g.coordinates as Position[][][]).map((poly) =>
+                  poly.map((r) => dedupeRing(r, true))
+                ),
+              },
+            };
+          default:
+            return f;
+        }
+      });
+    }
+
+    // Normalize: explode GeometryCollection into separate features is too invasive;
+    // instead drop empty parts and ensure closed rings for polygons.
+    if (operationId === 'normalize-geometries') {
+      return features.map((f) => {
+        if (!f.geometry) return f;
+        if (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon') {
+          // Reuse ring-closing logic
+          const closed = this.applyCleaning([f], 'repair-polygons', params)[0];
+          return closed;
+        }
+        return f;
+      });
+    }
+
+    // Fix self-intersections (heuristic): drop duplicate non-adjacent vertices
+    if (operationId === 'fix-self-intersections') {
+      return features.map((f, idx) => {
+        if (!affectedSet.has(getFeatureKey(f, idx)) || !f.geometry) return f;
+        const pts = extractPositions(f.geometry);
+        const seen = new Set<string>();
+        const cleaned: Position[] = [];
+        for (const p of pts) {
+          const k = `${p[0].toFixed(7)},${p[1].toFixed(7)}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            cleaned.push(p);
+          }
+        }
+        if (f.geometry.type === 'LineString' && cleaned.length >= 2) {
+          return { ...f, geometry: { type: 'LineString', coordinates: cleaned } };
+        }
+        if (f.geometry.type === 'Polygon' && cleaned.length >= 4) {
+          const first = cleaned[0];
+          const last = cleaned[cleaned.length - 1];
+          if (first[0] !== last[0] || first[1] !== last[1]) cleaned.push([first[0], first[1]]);
+          return { ...f, geometry: { type: 'Polygon', coordinates: [cleaned] } };
+        }
+        return f;
+      });
+    }
+
+    // Merge connected line segments (simple pairwise merge by endpoint proximity)
+    if (operationId === 'merge-segments') {
+      const lines: { feature: GeoFeature; pts: Position[]; used: boolean }[] = [];
+      const others: GeoFeature[] = [];
+      features.forEach((f) => {
+        if (f.geometry?.type === 'LineString') {
+          lines.push({ feature: f, pts: f.geometry.coordinates as Position[], used: false });
+        } else {
+          others.push(f);
+        }
+      });
+
+      const gap = params.mergeMaxGap * 0.001;
+      const merged: GeoFeature[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].used) continue;
+        let pts = [...lines[i].pts];
+        lines[i].used = true;
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (let j = 0; j < lines.length; j++) {
+            if (lines[j].used) continue;
+            const other = lines[j].pts;
+            const end = pts[pts.length - 1];
+            const start = pts[0];
+            if (Math.hypot(end[0] - other[0][0], end[1] - other[0][1]) < gap) {
+              pts = pts.concat(other.slice(1));
+              lines[j].used = true;
+              grew = true;
+            } else if (
+              Math.hypot(end[0] - other[other.length - 1][0], end[1] - other[other.length - 1][1]) < gap
+            ) {
+              pts = pts.concat([...other].reverse().slice(1));
+              lines[j].used = true;
+              grew = true;
+            } else if (Math.hypot(start[0] - other[other.length - 1][0], start[1] - other[other.length - 1][1]) < gap) {
+              pts = other.slice(0, -1).concat(pts);
+              lines[j].used = true;
+              grew = true;
+            } else if (Math.hypot(start[0] - other[0][0], start[1] - other[0][1]) < gap) {
+              pts = [...other].reverse().slice(0, -1).concat(pts);
+              lines[j].used = true;
+              grew = true;
+            }
+          }
+        }
+        merged.push({
+          ...lines[i].feature,
+          geometry: { type: 'LineString', coordinates: pts },
+        });
+      }
+      return [...others, ...merged];
+    }
+
+    // detect-invalid / detect-overlapping-lines: diagnostic only — no geometry change
     return features;
   },
 
