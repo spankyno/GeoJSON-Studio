@@ -423,11 +423,12 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
     }
     case 'call': {
       if (node.callee.type !== 'member') throw new Error('Llamada no permitida');
-      const obj = evaluate(node.callee.object, feature, index);
+      const obj = evaluate(node.callee.object, feature, index) as unknown;
       const methodName = node.callee.property;
       const args = node.args.map((a) => evaluate(a, feature, index));
 
-      if (obj === Math || (typeof obj === 'object' && obj !== null && 'abs' in (obj as object))) {
+      // Math object (returned via identifier "Math")
+      if (obj === Math || (typeof obj === 'object' && obj !== null && 'abs' in (obj as object) && 'ceil' in (obj as object))) {
         if (!ALLOWED_MATH.has(methodName)) throw new Error(`Función Math no permitida: ${methodName}`);
         return (Math as any)[methodName](...args);
       }
