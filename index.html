@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GeoJSON Studio — Editor y Procesador Geoespacial</title>
+    <meta
+      name="description"
+      content="Visualiza, edita atributos, simplifica geometrías, limpia topologías y consulta datos geoespaciales con GeoJSON Studio en el navegador."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GeoJSON Studio" />
+    <meta property="og:title" content="GeoJSON Studio — Editor y Procesador Geoespacial" />
+    <meta
+      property="og:description"
+      content="Visualiza, edita atributos, simplifica geometrías, limpia topologías y consulta datos geoespaciales con GeoJSON Studio en el navegador."
+    />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="GeoJSON Studio — Entorno GIS profesional para visualizar, limpiar y transformar archivos GeoJSON"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GeoJSON Studio — Editor y Procesador Geoespacial" />
+    <meta
+      name="twitter:description"
+      content="Visualiza, edita atributos, simplifica geometrías, limpia topologías y consulta datos geoespaciales con GeoJSON Studio en el navegador."
+    />
+    <meta name="twitter:image" content="/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="GeoJSON Studio — Entorno GIS profesional para visualizar, limpiar y transformar archivos GeoJSON"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "GeoJSON Studio",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "All",
+        "image": "/og-image.png",
+        "description": "Herramienta web profesional GIS para visualizar, editar atributos, limpiar topologías, simplificar geometrías, consultar con SQL y exportar archivos GeoJSON.",
+        "author": {
+          "@type": "Person",
+          "name": "Aitor Sánchez Gutiérrez",
+          "url": "https://aitorsanchez.pages.dev/"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        }
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="bg-zinc-50 text-zinc-900 dark:bg-[#111317] dark:text-zinc-100 antialiased selection:bg-[#007AFF]/30 selection:text-white overflow-hidden">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

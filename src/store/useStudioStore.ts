@@ -1,0 +1,874 @@
+import { create } from 'zustand';
+import { DEMO_LAYERS, LAYER_PALETTE } from '../data/demoGeoJSON';
+import { fileService } from '../services/fileService';
+import { geospatialService, getFeatureKey } from '../services/geospatialService';
+import {
+  BasemapStyle,
+  BottomPanelTab,
+  ChangelogEntry,
+  CleaningOperationId,
+  CleaningParams,
+  CleaningPreviewResult,
+  ConfirmDialogState,
+  GeoFeature,
+  GeoLayer,
+  MapTool,
+  OperationLogEntry,
+  ProgressTask,
+  PropertyValue,
+  RightToolTab,
+  SimplificationConfig,
+  SqlExecutionResult,
+  StudioPreferences,
+  ToastNotification,
+} from '../types/gis';
+
+interface HistorySnapshot {
+  layers: GeoLayer[];
+  activeLayerId: string | null;
+  label: string;
+}
+
+export type ModalType = 'export' | 'preferences' | 'about' | 'privacy' | null;
+
+interface StudioState {
+  // Project
+  projectName: string;
+  isDirty: boolean;
+  lastSavedAt: string | null;
+  theme: 'dark' | 'light';
+
+  // Layers & Features
+  layers: GeoLayer[];
+  activeLayerId: string | null;
+  selectedFeatureIds: string[];
+  inspectedFeatureKey: string | null;
+  filteredFeatureIds: string[] | null;
+  filterExpression: string;
+
+  // Undo/Redo
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
+
+  // Map Viewport
+  activeTool: MapTool;
+  basemap: BasemapStyle;
+  showBasemap: boolean;
+  cursorCoords: [number, number];
+  mapCenter: [number, number];
+  mapZoom: number;
+  fitBoundsTick: number;
+  zoomStepDelta: { delta: number; tick: number };
+
+  // Tool configs & previews
+  simplificationConfig: SimplificationConfig;
+  cleaningParams: CleaningParams;
+  cleaningPreview: CleaningPreviewResult | null;
+
+  // Consoles & Logs
+  lastSqlResult: SqlExecutionResult | null;
+  operationsLog: OperationLogEntry[];
+  changelog: ChangelogEntry[];
+  progressTask: ProgressTask | null;
+
+  // Layout & Panels
+  leftPanelOpen: boolean;
+  rightPanelOpen: boolean;
+  bottomPanelOpen: boolean;
+  leftPanelWidth: number;
+  rightPanelWidth: number;
+  bottomPanelHeight: number;
+  activeRightTab: RightToolTab;
+  activeBottomTab: BottomPanelTab;
+
+  // Modals, Dialogs, Toasts, Preferences
+  activeModal: ModalType;
+  confirmDialog: ConfirmDialogState | null;
+  toasts: ToastNotification[];
+  preferences: StudioPreferences;
+
+  // Actions
+  setTheme: (theme: 'dark' | 'light') => void;
+  toggleTheme: () => void;
+  setProjectName: (name: string) => void;
+  saveProjectLocal: () => void;
+  loadDemoProject: () => void;
+
+  // History
+  pushHistory: (actionLabel: string, layerName?: string, summary?: string) => void;
+  undo: () => void;
+  redo: () => void;
+
+  // Layer actions
+  setActiveLayer: (id: string | null) => void;
+  addEmptyLayer: (name?: string) => void;
+  importLayers: (newLayers: GeoLayer[]) => void;
+  duplicateLayer: (id: string) => void;
+  renameLayer: (id: string, name: string) => void;
+  deleteLayer: (id: string) => void;
+  toggleLayerVisibility: (id: string) => void;
+  toggleLayerLock: (id: string) => void;
+  setLayerColor: (id: string, color: string) => void;
+  setLayerOpacity: (id: string, opacity: number) => void;
+  moveLayerOrder: (id: string, direction: 'up' | 'down') => void;
+
+  // Feature & Selection actions
+  setSelectedFeatureIds: (ids: string[]) => void;
+  toggleFeatureSelection: (id: string, multi?: boolean) => void;
+  clearSelection: () => void;
+  invertSelection: () => void;
+  setInspectedFeatureKey: (key: string | null) => void;
+  setFilterResult: (expression: string, matchingIds: string[] | null) => void;
+  updateFeatureProperty: (featureKey: string, field: string, value: PropertyValue) => void;
+  duplicateSelectedFeatures: () => void;
+  deleteSelectedFeatures: () => void;
+  deleteFeatureByKey: (key: string) => void;
+  replaceActiveLayerFeatures: (features: GeoFeature[], actionLabel: string, summary: string) => void;
+
+  // Map actions
+  setActiveTool: (tool: MapTool) => void;
+  setBasemap: (basemap: BasemapStyle) => void;
+  setShowBasemap: (show: boolean) => void;
+  setCursorCoords: (coords: [number, number]) => void;
+  setMapView: (center: [number, number], zoom: number) => void;
+  triggerFitBounds: () => void;
+  triggerZoomDelta: (delta: number) => void;
+
+  // Tool actions
+  setSimplificationConfig: (patch: Partial<SimplificationConfig>) => void;
+  setCleaningParams: (patch: Partial<CleaningParams>) => void;
+  setCleaningPreview: (preview: CleaningPreviewResult | null) => void;
+  setLastSqlResult: (res: SqlExecutionResult | null) => void;
+
+  // Logs & Progress
+  addOperationLog: (entry: Omit<OperationLogEntry, 'id' | 'timestamp'>) => void;
+  startTaskWithProgress: (title: string, onComplete: () => void) => void;
+  cancelProgressTask: () => void;
+
+  // UI Layout & Modals
+  setPanelSize: (panel: 'left' | 'right' | 'bottom', size: number) => void;
+  togglePanel: (panel: 'left' | 'right' | 'bottom') => void;
+  setActiveRightTab: (tab: RightToolTab) => void;
+  setActiveBottomTab: (tab: BottomPanelTab) => void;
+  setActiveModal: (modal: ModalType) => void;
+  requestConfirm: (dialog: Omit<ConfirmDialogState, 'isOpen'>) => void;
+  closeConfirm: () => void;
+  addToast: (toast: Omit<ToastNotification, 'id'>) => void;
+  removeToast: (id: string) => void;
+  updatePreferences: (patch: Partial<StudioPreferences>) => void;
+}
+
+function cloneLayers(layers: GeoLayer[]): GeoLayer[] {
+  return JSON.parse(JSON.stringify(layers));
+}
+
+function nowTimeLabel(): string {
+  return new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+const savedProject = typeof window !== 'undefined' ? fileService.loadProjectLocally() : null;
+const initialLayers = savedProject?.layers?.length ? savedProject.layers : cloneLayers(DEMO_LAYERS);
+
+export const useStudioStore = create<StudioState>((set, get) => ({
+  projectName: savedProject?.projectName || 'Madrid_Red_Urbana_2026',
+  isDirty: false,
+  lastSavedAt: savedProject?.savedAt || null,
+  theme: 'dark',
+
+  layers: initialLayers,
+  activeLayerId: initialLayers[0]?.id ?? null,
+  selectedFeatureIds: [],
+  inspectedFeatureKey: null,
+  filteredFeatureIds: null,
+  filterExpression: '',
+
+  past: [],
+  future: [],
+
+  activeTool: 'identify',
+  basemap: 'dark-vector',
+  showBasemap: true,
+  cursorCoords: [-3.7038, 40.4168],
+  mapCenter: [-3.7038, 40.425],
+  mapZoom: 12.2,
+  fitBoundsTick: 0,
+  zoomStepDelta: { delta: 0, tick: 0 },
+
+  simplificationConfig: {
+    algorithm: 'douglas-peucker',
+    tolerance: 0.0025,
+    preserveTopology: true,
+    preserveBorders: true,
+    previewActive: false,
+  },
+
+  cleaningParams: {
+    sliverAreaThreshold: 0.5,
+    snapTolerance: 0.2,
+    duplicateCheckGeometry: true,
+    duplicateCheckAttributes: false,
+    mergeMaxGap: 5,
+  },
+  cleaningPreview: null,
+
+  lastSqlResult: null,
+  operationsLog: [
+    {
+      id: 'log-init-1',
+      timestamp: nowTimeLabel(),
+      category: 'import',
+      title: 'Proyecto cargado',
+      detail: `${initialLayers.length} capas geoespaciales listas en el visor.`,
+      status: 'success',
+      affectedRecords: initialLayers.reduce((acc, l) => acc + l.features.length, 0),
+    },
+  ],
+  changelog: [
+    {
+      id: 'chg-init',
+      timestamp: nowTimeLabel(),
+      action: 'Inicio de sesión',
+      layerName: 'Proyecto completo',
+      summary: 'Estado inicial cargado en el espacio de trabajo.',
+      undoable: false,
+    },
+  ],
+  progressTask: null,
+
+  leftPanelOpen: true,
+  rightPanelOpen: true,
+  bottomPanelOpen: true,
+  leftPanelWidth: 272,
+  rightPanelWidth: 328,
+  bottomPanelHeight: 260,
+  activeRightTab: 'datos',
+  activeBottomTab: 'atributos',
+
+  activeModal: null,
+  confirmDialog: null,
+  toasts: [],
+  preferences: {
+    defaultCrs: 'EPSG:4326',
+    coordinatePrecision: 6,
+    autoSaveLocal: false,
+    confirmDestructive: true,
+    snapToGrid: false,
+    showVertexHandles: true,
+    tablePageSize: 25,
+  },
+
+  setTheme: (theme) => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+    }
+    set((state) => ({
+      theme,
+      basemap:
+        theme === 'light' && state.basemap === 'dark-vector'
+          ? 'light-vector'
+          : theme === 'dark' && state.basemap === 'light-vector'
+            ? 'dark-vector'
+            : state.basemap,
+    }));
+  },
+
+  toggleTheme: () => {
+    const next = get().theme === 'dark' ? 'light' : 'dark';
+    get().setTheme(next);
+  },
+
+  setProjectName: (projectName) => set({ projectName, isDirty: true }),
+
+  saveProjectLocal: () => {
+    const { projectName, layers } = get();
+    const savedAt = new Date().toISOString();
+    fileService.saveProjectLocally({
+      projectName,
+      crs: 'EPSG:4326',
+      savedAt,
+      layers,
+    });
+    set({ isDirty: false, lastSavedAt: savedAt });
+    get().addToast({
+      type: 'success',
+      title: 'Proyecto guardado localmente',
+      message: `"${projectName}" almacenado en el navegador.`,
+    });
+    get().addOperationLog({
+      category: 'layer',
+      title: 'Guardado local',
+      detail: `Proyecto "${projectName}" guardado correctamente.`,
+      status: 'success',
+    });
+  },
+
+  loadDemoProject: () => {
+    const fresh = cloneLayers(DEMO_LAYERS);
+    set({
+      projectName: 'Madrid_Red_Urbana_2026',
+      layers: fresh,
+      activeLayerId: fresh[0].id,
+      selectedFeatureIds: [],
+      filteredFeatureIds: null,
+      filterExpression: '',
+      past: [],
+      future: [],
+      isDirty: false,
+    });
+    get().triggerFitBounds();
+    get().addToast({
+      type: 'info',
+      title: 'Proyecto de demostración restaurado',
+    });
+  },
+
+  pushHistory: (actionLabel, layerName = 'Capa activa', summary = '') => {
+    const { layers, activeLayerId, past } = get();
+    const snapshot: HistorySnapshot = {
+      layers: cloneLayers(layers),
+      activeLayerId,
+      label: actionLabel,
+    };
+    const nextPast = [...past.slice(-29), snapshot];
+    set((state) => ({
+      past: nextPast,
+      future: [],
+      isDirty: true,
+      changelog: [
+        {
+          id: `chg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowTimeLabel(),
+          action: actionLabel,
+          layerName,
+          summary: summary || actionLabel,
+          undoable: true,
+        },
+        ...state.changelog,
+      ],
+    }));
+  },
+
+  undo: () => {
+    const { past, future, layers, activeLayerId } = get();
+    if (past.length === 0) return;
+    const prev = past[past.length - 1];
+    const currentSnap: HistorySnapshot = {
+      layers: cloneLayers(layers),
+      activeLayerId,
+      label: prev.label,
+    };
+    set((state) => ({
+      layers: cloneLayers(prev.layers),
+      activeLayerId: prev.activeLayerId,
+      past: past.slice(0, -1),
+      future: [currentSnap, ...future],
+      selectedFeatureIds: [],
+      filteredFeatureIds: null,
+      isDirty: true,
+      changelog: [
+        {
+          id: `chg-undo-${Date.now()}`,
+          timestamp: nowTimeLabel(),
+          action: `Deshacer: ${prev.label}`,
+          layerName: 'Historial',
+          summary: 'Se revirtió el estado anterior.',
+          undoable: false,
+        },
+        ...state.changelog,
+      ],
+    }));
+    get().addToast({ type: 'info', title: `Deshecho: ${prev.label}` });
+  },
+
+  redo: () => {
+    const { past, future, layers, activeLayerId } = get();
+    if (future.length === 0) return;
+    const next = future[0];
+    const currentSnap: HistorySnapshot = {
+      layers: cloneLayers(layers),
+      activeLayerId,
+      label: next.label,
+    };
+    set((state) => ({
+      layers: cloneLayers(next.layers),
+      activeLayerId: next.activeLayerId,
+      past: [...past, currentSnap],
+      future: future.slice(1),
+      selectedFeatureIds: [],
+      filteredFeatureIds: null,
+      isDirty: true,
+      changelog: [
+        {
+          id: `chg-redo-${Date.now()}`,
+          timestamp: nowTimeLabel(),
+          action: `Rehacer: ${next.label}`,
+          layerName: 'Historial',
+          summary: 'Se reaplicó el cambio.',
+          undoable: true,
+        },
+        ...state.changelog,
+      ],
+    }));
+    get().addToast({ type: 'info', title: `Rehecho: ${next.label}` });
+  },
+
+  setActiveLayer: (id) =>
+    set({
+      activeLayerId: id,
+      selectedFeatureIds: [],
+      inspectedFeatureKey: null,
+      filteredFeatureIds: null,
+      filterExpression: '',
+      cleaningPreview: null,
+    }),
+
+  addEmptyLayer: (name) => {
+    const count = get().layers.length;
+    const layerName = name?.trim() || `Nueva_Capa_${count + 1}`;
+    get().pushHistory('Crear capa', layerName, `Capa vacía "${layerName}" añadida.`);
+    const newLayer: GeoLayer = {
+      id: `layer-${Date.now()}`,
+      name: layerName,
+      visible: true,
+      locked: false,
+      color: LAYER_PALETTE[count % LAYER_PALETTE.length],
+      opacity: 0.75,
+      crs: get().preferences.defaultCrs,
+      features: [],
+      geometryType: 'Empty',
+      createdAt: new Date().toISOString(),
+    };
+    set((state) => ({
+      layers: [newLayer, ...state.layers],
+      activeLayerId: newLayer.id,
+      selectedFeatureIds: [],
+    }));
+    get().addToast({ type: 'success', title: `Capa "${layerName}" creada` });
+  },
+
+  importLayers: (newLayers) => {
+    if (newLayers.length === 0) return;
+    get().pushHistory(
+      'Importar capas',
+      newLayers.map((l) => l.name).join(', '),
+      `${newLayers.length} archivo(s) importado(s).`
+    );
+    set((state) => ({
+      layers: [...newLayers, ...state.layers],
+      activeLayerId: newLayers[0].id,
+      selectedFeatureIds: [],
+      filteredFeatureIds: null,
+    }));
+    get().triggerFitBounds();
+    const totalRecords = newLayers.reduce((s, l) => s + l.features.length, 0);
+    get().addOperationLog({
+      category: 'import',
+      title: `Importación de ${newLayers.length} capa(s)`,
+      detail: `${totalRecords} registros cargados correctamente.`,
+      status: 'success',
+      affectedRecords: totalRecords,
+    });
+    get().addToast({
+      type: 'success',
+      title: `${newLayers.length} capa(s) importada(s)`,
+      message: `${totalRecords} geometrías añadidas al proyecto.`,
+    });
+  },
+
+  duplicateLayer: (id) => {
+    const target = get().layers.find((l) => l.id === id);
+    if (!target) return;
+    const copyName = `${target.name}_copia`;
+    get().pushHistory('Duplicar capa', copyName, `Copia de "${target.name}".`);
+    const cloned: GeoLayer = {
+      ...JSON.parse(JSON.stringify(target)),
+      id: `layer-${Date.now()}`,
+      name: copyName,
+      color: LAYER_PALETTE[(get().layers.length + 1) % LAYER_PALETTE.length],
+      createdAt: new Date().toISOString(),
+    };
+    set((state) => ({
+      layers: [cloned, ...state.layers],
+      activeLayerId: cloned.id,
+    }));
+    get().addToast({ type: 'success', title: `Capa duplicada como "${copyName}"` });
+  },
+
+  renameLayer: (id, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const prev = get().layers.find((l) => l.id === id);
+    if (!prev || prev.name === trimmed) return;
+    get().pushHistory('Renombrar capa', trimmed, `"${prev.name}" → "${trimmed}"`);
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, name: trimmed } : l)),
+    }));
+  },
+
+  deleteLayer: (id) => {
+    const target = get().layers.find((l) => l.id === id);
+    if (!target) return;
+    const performDelete = () => {
+      get().pushHistory('Eliminar capa', target.name, `Capa "${target.name}" eliminada.`);
+      set((state) => {
+        const remaining = state.layers.filter((l) => l.id !== id);
+        return {
+          layers: remaining,
+          activeLayerId: state.activeLayerId === id ? (remaining[0]?.id ?? null) : state.activeLayerId,
+          selectedFeatureIds: [],
+          filteredFeatureIds: null,
+        };
+      });
+      get().addToast({ type: 'warning', title: `Capa "${target.name}" eliminada` });
+    };
+
+    if (get().preferences.confirmDestructive) {
+      get().requestConfirm({
+        title: 'Eliminar capa',
+        message: `¿Seguro que deseas eliminar la capa "${target.name}" (${target.features.length} registros)? Esta acción se puede deshacer.`,
+        confirmLabel: 'Eliminar capa',
+        destructive: true,
+        onConfirm: performDelete,
+      });
+    } else {
+      performDelete();
+    }
+  },
+
+  toggleLayerVisibility: (id) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)),
+    })),
+
+  toggleLayerLock: (id) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, locked: !l.locked } : l)),
+    })),
+
+  setLayerColor: (id, color) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, color } : l)),
+      isDirty: true,
+    })),
+
+  setLayerOpacity: (id, opacity) =>
+    set((state) => ({
+      layers: state.layers.map((l) => (l.id === id ? { ...l, opacity } : l)),
+      isDirty: true,
+    })),
+
+  moveLayerOrder: (id, direction) =>
+    set((state) => {
+      const idx = state.layers.findIndex((l) => l.id === id);
+      if (idx === -1) return state;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= state.layers.length) return state;
+      const copy = [...state.layers];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, item);
+      return { layers: copy, isDirty: true };
+    }),
+
+  setSelectedFeatureIds: (ids) => set({ selectedFeatureIds: ids }),
+
+  toggleFeatureSelection: (id, multi = false) =>
+    set((state) => {
+      if (!multi) {
+        return {
+          selectedFeatureIds: state.selectedFeatureIds.includes(id) && state.selectedFeatureIds.length === 1 ? [] : [id],
+        };
+      }
+      const exists = state.selectedFeatureIds.includes(id);
+      return {
+        selectedFeatureIds: exists
+          ? state.selectedFeatureIds.filter((x) => x !== id)
+          : [...state.selectedFeatureIds, id],
+      };
+    }),
+
+  clearSelection: () => set({ selectedFeatureIds: [], inspectedFeatureKey: null }),
+
+  invertSelection: () => {
+    const layer = get().layers.find((l) => l.id === get().activeLayerId);
+    if (!layer) return;
+    const current = new Set(get().selectedFeatureIds);
+    const inverted = layer.features
+      .map((f, idx) => getFeatureKey(f, idx))
+      .filter((k) => !current.has(k));
+    set({ selectedFeatureIds: inverted });
+    get().addToast({
+      type: 'info',
+      title: 'Selección invertida',
+      message: `${inverted.length} registro(s) seleccionado(s).`,
+    });
+  },
+
+  setInspectedFeatureKey: (key) => set({ inspectedFeatureKey: key }),
+
+  setFilterResult: (expression, matchingIds) =>
+    set({ filterExpression: expression, filteredFeatureIds: matchingIds }),
+
+  updateFeatureProperty: (featureKey, field, value) => {
+    const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
+    if (!activeLayer || activeLayer.locked) {
+      get().addToast({ type: 'warning', title: 'La capa activa está bloqueada' });
+      return;
+    }
+    get().pushHistory('Editar atributo', activeLayer.name, `Campo "${field}" actualizado en #${featureKey}.`);
+    set((state) => ({
+      layers: state.layers.map((l) => {
+        if (l.id !== activeLayer.id) return l;
+        return {
+          ...l,
+          features: l.features.map((f, idx) => {
+            if (getFeatureKey(f, idx) !== featureKey) return f;
+            return {
+              ...f,
+              properties: { ...f.properties, [field]: value },
+            };
+          }),
+        };
+      }),
+    }));
+  },
+
+  duplicateSelectedFeatures: () => {
+    const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
+    const selected = new Set(get().selectedFeatureIds);
+    if (!activeLayer || selected.size === 0 || activeLayer.locked) return;
+
+    get().pushHistory(
+      'Duplicar registros',
+      activeLayer.name,
+      `${selected.size} registro(s) duplicado(s).`
+    );
+
+    const clones: GeoFeature[] = [];
+    activeLayer.features.forEach((f, idx) => {
+      if (selected.has(getFeatureKey(f, idx))) {
+        const newId = `${getFeatureKey(f, idx)}_copy_${Date.now().toString().slice(-4)}`;
+        const cloned = JSON.parse(JSON.stringify(f)) as GeoFeature;
+        cloned.id = newId;
+        if (cloned.properties && 'id' in cloned.properties) {
+          cloned.properties.id = newId;
+        }
+        clones.push(cloned);
+      }
+    });
+
+    set((state) => ({
+      layers: state.layers.map((l) =>
+        l.id === activeLayer.id ? { ...l, features: [...l.features, ...clones] } : l
+      ),
+    }));
+    get().addToast({ type: 'success', title: `${clones.length} registro(s) duplicado(s)` });
+  },
+
+  deleteSelectedFeatures: () => {
+    const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
+    const selected = new Set(get().selectedFeatureIds);
+    if (!activeLayer || selected.size === 0) return;
+    if (activeLayer.locked) {
+      get().addToast({ type: 'warning', title: 'Capa bloqueada', message: 'Desbloquea la capa para eliminar registros.' });
+      return;
+    }
+
+    const doDelete = () => {
+      get().pushHistory(
+        'Eliminar seleccionados',
+        activeLayer.name,
+        `${selected.size} registro(s) eliminado(s).`
+      );
+      set((state) => ({
+        layers: state.layers.map((l) => {
+          if (l.id !== activeLayer.id) return l;
+          const nextFeatures = l.features.filter((f, idx) => !selected.has(getFeatureKey(f, idx)));
+          return {
+            ...l,
+            features: nextFeatures,
+            geometryType: geospatialService.inferGeometryCategory(nextFeatures),
+          };
+        }),
+        selectedFeatureIds: [],
+        inspectedFeatureKey: null,
+      }));
+      get().addOperationLog({
+        category: 'data',
+        title: 'Eliminación de registros',
+        detail: `${selected.size} registros eliminados de "${activeLayer.name}".`,
+        status: 'success',
+        affectedRecords: selected.size,
+      });
+      get().addToast({ type: 'success', title: `${selected.size} registro(s) eliminado(s)` });
+    };
+
+    if (get().preferences.confirmDestructive) {
+      get().requestConfirm({
+        title: 'Eliminar registros seleccionados',
+        message: `Se eliminarán ${selected.size} registro(s) de la capa "${activeLayer.name}".`,
+        confirmLabel: 'Eliminar registros',
+        destructive: true,
+        onConfirm: doDelete,
+      });
+    } else {
+      doDelete();
+    }
+  },
+
+  deleteFeatureByKey: (key) => {
+    const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
+    if (!activeLayer || activeLayer.locked) return;
+    get().pushHistory('Eliminar registro', activeLayer.name, `Registro #${key} eliminado.`);
+    set((state) => ({
+      layers: state.layers.map((l) => {
+        if (l.id !== activeLayer.id) return l;
+        const nextFeatures = l.features.filter((f, idx) => getFeatureKey(f, idx) !== key);
+        return {
+          ...l,
+          features: nextFeatures,
+          geometryType: geospatialService.inferGeometryCategory(nextFeatures),
+        };
+      }),
+      selectedFeatureIds: state.selectedFeatureIds.filter((id) => id !== key),
+    }));
+  },
+
+  replaceActiveLayerFeatures: (features, actionLabel, summary) => {
+    const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
+    if (!activeLayer) return;
+    if (activeLayer.locked) {
+      get().addToast({ type: 'warning', title: 'Capa bloqueada', message: 'Desbloquea la capa antes de aplicar cambios.' });
+      return;
+    }
+    get().pushHistory(actionLabel, activeLayer.name, summary);
+    set((state) => ({
+      layers: state.layers.map((l) =>
+        l.id === activeLayer.id
+          ? {
+              ...l,
+              features,
+              geometryType: geospatialService.inferGeometryCategory(features),
+            }
+          : l
+      ),
+      selectedFeatureIds: [],
+    }));
+  },
+
+  setActiveTool: (activeTool) => set({ activeTool }),
+  setBasemap: (basemap) => set({ basemap }),
+  setShowBasemap: (showBasemap) => set({ showBasemap }),
+  setCursorCoords: (cursorCoords) => set({ cursorCoords }),
+  setMapView: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
+  triggerFitBounds: () => set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1 })),
+  triggerZoomDelta: (delta) =>
+    set((s) => ({ zoomStepDelta: { delta, tick: s.zoomStepDelta.tick + 1 } })),
+
+  setSimplificationConfig: (patch) =>
+    set((state) => ({
+      simplificationConfig: { ...state.simplificationConfig, ...patch },
+    })),
+
+  setCleaningParams: (patch) =>
+    set((state) => ({
+      cleaningParams: { ...state.cleaningParams, ...patch },
+    })),
+
+  setCleaningPreview: (cleaningPreview) => set({ cleaningPreview }),
+
+  setLastSqlResult: (lastSqlResult) => set({ lastSqlResult }),
+
+  addOperationLog: (entry) =>
+    set((state) => ({
+      operationsLog: [
+        {
+          ...entry,
+          id: `op-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowTimeLabel(),
+        },
+        ...state.operationsLog,
+      ].slice(0, 100),
+    })),
+
+  startTaskWithProgress: (title, onComplete) => {
+    const taskId = `task-${Date.now()}`;
+    set({
+      progressTask: {
+        id: taskId,
+        title,
+        progress: 12,
+        cancellable: true,
+        cancelled: false,
+      },
+    });
+
+    const step1 = setTimeout(() => {
+      const curr = get().progressTask;
+      if (!curr || curr.id !== taskId || curr.cancelled) return;
+      set({ progressTask: { ...curr, progress: 58 } });
+    }, 180);
+
+    const step2 = setTimeout(() => {
+      const curr = get().progressTask;
+      if (!curr || curr.id !== taskId || curr.cancelled) return;
+      set({ progressTask: { ...curr, progress: 100 } });
+      onComplete();
+      setTimeout(() => {
+        if (get().progressTask?.id === taskId) {
+          set({ progressTask: null });
+        }
+      }, 220);
+    }, 380);
+
+    void step1;
+    void step2;
+  },
+
+  cancelProgressTask: () => {
+    const curr = get().progressTask;
+    if (!curr) return;
+    set({ progressTask: null });
+    get().addOperationLog({
+      category: 'data',
+      title: curr.title,
+      detail: 'Operación cancelada por el usuario.',
+      status: 'cancelled',
+    });
+    get().addToast({ type: 'warning', title: 'Operación cancelada' });
+  },
+
+  setPanelSize: (panel, size) => {
+    if (panel === 'left') set({ leftPanelWidth: Math.max(220, Math.min(420, size)) });
+    if (panel === 'right') set({ rightPanelWidth: Math.max(280, Math.min(480, size)) });
+    if (panel === 'bottom') set({ bottomPanelHeight: Math.max(160, Math.min(520, size)) });
+  },
+
+  togglePanel: (panel) => {
+    if (panel === 'left') set((s) => ({ leftPanelOpen: !s.leftPanelOpen }));
+    if (panel === 'right') set((s) => ({ rightPanelOpen: !s.rightPanelOpen }));
+    if (panel === 'bottom') set((s) => ({ bottomPanelOpen: !s.bottomPanelOpen }));
+  },
+
+  setActiveRightTab: (activeRightTab) => set({ activeRightTab, rightPanelOpen: true }),
+  setActiveBottomTab: (activeBottomTab) => set({ activeBottomTab, bottomPanelOpen: true }),
+  setActiveModal: (activeModal) => set({ activeModal }),
+
+  requestConfirm: (dialog) => set({ confirmDialog: { ...dialog, isOpen: true } }),
+  closeConfirm: () => set({ confirmDialog: null }),
+
+  addToast: (toast) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
+    setTimeout(() => {
+      get().removeToast(id);
+    }, 3800);
+  },
+
+  removeToast: (id) =>
+    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+
+  updatePreferences: (patch) =>
+    set((state) => ({
+      preferences: { ...state.preferences, ...patch },
+    })),
+}));

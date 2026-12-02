@@ -1,0 +1,199 @@
+export type GeometryType =
+  | 'Point'
+  | 'MultiPoint'
+  | 'LineString'
+  | 'MultiLineString'
+  | 'Polygon'
+  | 'MultiPolygon'
+  | 'GeometryCollection';
+
+export type Position = number[]; // [lon, lat, elev?]
+
+export interface GeoGeometry {
+  type: GeometryType;
+  coordinates?: unknown;
+  geometries?: GeoGeometry[];
+}
+
+export type PropertyValue = string | number | boolean | null | undefined;
+
+export interface GeoFeature {
+  type: 'Feature';
+  id?: string | number;
+  geometry: GeoGeometry | null;
+  properties: Record<string, PropertyValue>;
+}
+
+export interface GeoFeatureCollection {
+  type: 'FeatureCollection';
+  name?: string;
+  crs?: {
+    type: string;
+    properties: { name: string };
+  };
+  features: GeoFeature[];
+}
+
+export type LayerGeometryCategory = 'Point' | 'LineString' | 'Polygon' | 'Mixed' | 'Empty';
+
+export interface GeoLayer {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  color: string;
+  opacity: number; // 0 to 1
+  crs: string;
+  features: GeoFeature[];
+  geometryType: LayerGeometryCategory;
+  sourceFileName?: string;
+  createdAt: string;
+}
+
+export type MapTool = 'pan' | 'identify' | 'rectangle' | 'polygon';
+
+export type BasemapStyle =
+  | 'dark-vector'
+  | 'light-vector'
+  | 'osm-tiles'
+  | 'topo-grid'
+  | 'none';
+
+export type RightToolTab =
+  | 'datos'
+  | 'geometria'
+  | 'simplificacion'
+  | 'limpieza'
+  | 'campos'
+  | 'estadisticas';
+
+export type BottomPanelTab =
+  | 'atributos'
+  | 'sql'
+  | 'operaciones'
+  | 'estadisticas'
+  | 'cambios';
+
+export type SimplificationAlgorithm = 'douglas-peucker' | 'visvalingam-whyatt';
+
+export interface SimplificationConfig {
+  algorithm: SimplificationAlgorithm;
+  tolerance: number; // 0 to 0.05 degrees or meters equivalent
+  preserveTopology: boolean;
+  preserveBorders: boolean;
+  previewActive: boolean;
+}
+
+export interface SimplificationMetrics {
+  originalVertices: number;
+  simplifiedVertices: number;
+  removedVerticesPercent: number;
+  originalBytes: number;
+  estimatedBytes: number;
+  reductionPercent: number;
+}
+
+export type CleaningOperationId =
+  | 'remove-slivers'
+  | 'fix-self-intersections'
+  | 'detect-invalid'
+  | 'repair-polygons'
+  | 'remove-empty'
+  | 'remove-duplicates'
+  | 'detect-overlapping-lines'
+  | 'merge-segments'
+  | 'remove-redundant-vertices'
+  | 'normalize-geometries';
+
+export interface CleaningParams {
+  sliverAreaThreshold: number;
+  snapTolerance: number;
+  duplicateCheckGeometry: boolean;
+  duplicateCheckAttributes: boolean;
+  mergeMaxGap: number;
+}
+
+export interface CleaningPreviewResult {
+  operationId: CleaningOperationId;
+  affectedCount: number;
+  affectedFeatureIds: string[];
+  summary: string;
+  details: string[];
+}
+
+export type ExportFormat = 'geojson' | 'topojson' | 'shapefile' | 'csv' | 'svg';
+export type ExportScope = 'all' | 'active' | 'selected' | 'filtered';
+
+export interface ExportOptions {
+  format: ExportFormat;
+  scope: ExportScope;
+  crs: string;
+  precision: number;
+  selectedProperties: string[];
+  fileName: string;
+  minify: boolean;
+}
+
+export interface SqlExecutionResult {
+  query: string;
+  type: 'SELECT' | 'UPDATE' | 'DELETE' | 'ERROR';
+  columns: string[];
+  rows: Record<string, PropertyValue>[];
+  affectedCount: number;
+  executionMs: number;
+  message: string;
+  error?: string;
+}
+
+export interface OperationLogEntry {
+  id: string;
+  timestamp: string;
+  category: 'import' | 'export' | 'sql' | 'simplification' | 'cleaning' | 'fields' | 'data' | 'layer';
+  title: string;
+  detail: string;
+  status: 'success' | 'warning' | 'error' | 'cancelled';
+  affectedRecords?: number;
+}
+
+export interface ChangelogEntry {
+  id: string;
+  timestamp: string;
+  action: string;
+  layerName: string;
+  summary: string;
+  undoable: boolean;
+}
+
+export interface ProgressTask {
+  id: string;
+  title: string;
+  progress: number; // 0 to 100
+  cancellable: boolean;
+  cancelled: boolean;
+}
+
+export interface ToastNotification {
+  id: string;
+  type: 'success' | 'error' | 'warning' | 'info';
+  title: string;
+  message?: string;
+}
+
+export interface StudioPreferences {
+  defaultCrs: string;
+  coordinatePrecision: number;
+  autoSaveLocal: boolean;
+  confirmDestructive: boolean;
+  snapToGrid: boolean;
+  showVertexHandles: boolean;
+  tablePageSize: number;
+}
+
+export interface ConfirmDialogState {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+}
