@@ -8,18 +8,52 @@ Editor geoespacial profesional que funciona **íntegramente en el navegador**.
 - Consultas SQL y filtros por expresión JavaScript segura
 - Calculadora de campos y truncado de decimales
 - Historial completo undo/redo
-- Sin API keys, sin servidores externos, compatible con Cloudflare Pages
+- Sin backend: tus datos nunca salen del navegador. Solo se piden a terceros las tipografías (Google Fonts) y, si eliges un mapa base en línea, sus teselas (OpenStreetMap, Geoapify u OpenFreeMap)
+- Compatible con Cloudflare Pages
 
 ## Desarrollo
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 npm run dev
 ```
 
 Abre http://localhost:3000
 
-## Build 
+## Mapas base
+
+| Mapa base | Tipo | Requiere |
+|---|---|---|
+| Vector grafito / claro, retícula, ninguno | dibujado por la app | nada |
+| OpenStreetMap | teselas raster | nada |
+| Geoapify (Bright, Positron, Dark Matter) | teselas raster | `VITE_GEOAPIFY_API_KEY` |
+| OpenFreeMap (Liberty, Positron) | vectorial (MapLibre GL, carga bajo demanda) | nada |
+
+La clave de Geoapify se define en `.env.local` (ver `.env.example`) o como variable en Cloudflare Pages.
+**Vite la incrusta en el código público**, así que restríngela a tu dominio en el panel de Geoapify.
+Sin clave, esas opciones aparecen desactivadas.
+
+## CRS soportados
+
+EPSG:4326, 4258, 4081 (geográficas) · 3857 · 25829, 25830, 25831, 3042 · 4082, 4083 · 32628 · 3035.
+Para añadir otro basta una línea en `CRS_REGISTRY` (`src/core/projections/crs.ts`).
+Las herramientas (simplificación, limpieza, selección) trabajan en **metros** sea cual sea el CRS de la capa.
+Nota: EPSG:3042 se interpreta con X = este, Y = norte (orden habitual en archivos GeoJSON/GIS), igual que 25830.
+
+## Exportar a imagen
+
+El asistente de exportación incluye PNG y JPG: renderiza la vista actual del mapa con el mapa base,
+las capas visibles, la escala y la atribución del proveedor.
+
+## Calidad
+
+```bash
+npm run lint    # tsc --noEmit (strict)
+npm test        # vitest
+npm run check   # lint + tests + build, lo mismo que ejecuta la CI
+```
+
+## Build
 
 ```bash
 npm run build
@@ -32,3 +66,8 @@ El contenido de `dist/` puede desplegarse como sitio estático.
 Ver [DOCUMENTATION.md](./DOCUMENTATION.md) para arquitectura, decisiones técnicas y limitaciones.
 
 Proyecto original generado en Google AI Studio y convertido a herramienta GIS real.
+
+## Licencia
+
+Licencia no comercial de estilo MIT, © 2026 Aitor Sánchez Gutiérrez. Consulta [`LICENSE`](./LICENSE):
+el uso comercial (ingresos directos o indirectos, publicidad, integración en productos o servicios comerciales) no está permitido.

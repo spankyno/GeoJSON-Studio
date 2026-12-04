@@ -6,6 +6,7 @@ import {
   makeLayerFeaturesSnapshot,
   type HistorySnapshot,
 } from '../core/history/snapshot';
+import { newLayerId } from '../core/ids';
 import { DEMO_LAYERS, LAYER_PALETTE } from '../data/demoGeoJSON';
 import { fileService } from '../services/fileService';
 import { geospatialService, getFeatureKey } from '../services/geospatialService';
@@ -162,6 +163,8 @@ interface StudioState {
   updatePreferences: (patch: Partial<StudioPreferences>) => void;
 }
 
+const MAX_CHANGELOG = 200;
+
 function nowTimeLabel(): string {
   return new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
@@ -197,7 +200,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   simplificationConfig: {
     algorithm: 'douglas-peucker',
-    tolerance: 0.0025,
+    tolerance: 250, // metres
     preserveTopology: true,
     preserveBorders: true,
     previewActive: false,
@@ -251,9 +254,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   preferences: {
     defaultCrs: 'EPSG:4326',
     coordinatePrecision: 6,
-    autoSaveLocal: false,
     confirmDestructive: true,
-    snapToGrid: false,
     showVertexHandles: true,
     tablePageSize: 25,
   },
@@ -283,12 +284,26 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   saveProjectLocal: () => {
     const { projectName, layers } = get();
     const savedAt = new Date().toISOString();
-    fileService.saveProjectLocally({
+    const saved = fileService.saveProjectLocally({
       projectName,
       crs: 'EPSG:4326',
       savedAt,
       layers,
     });
+    if (!saved) {
+      get().addToast({
+        type: 'error',
+        title: 'No se pudo guardar el proyecto',
+        message: 'El navegador rechazó la escritura (almacenamiento lleno o bloqueado). Exporta tus capas como GeoJSON.',
+      });
+      get().addOperationLog({
+        category: 'layer',
+        title: 'Guardado local fallido',
+        detail: `No se pudo almacenar "${projectName}" en el navegador.`,
+        status: 'error',
+      });
+      return;
+    }
     set({ isDirty: false, lastSavedAt: savedAt });
     get().addToast({
       type: 'success',
@@ -345,7 +360,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           undoable: true,
         },
         ...state.changelog,
-      ],
+      ].slice(0, MAX_CHANGELOG),
     }));
   },
 
@@ -368,7 +383,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       isDirty: true,
       changelog: [
         {
-          id: `chg-undo-${Date.now()}`,
+          id: `chg-undo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTimeLabel(),
           action: `Deshacer: ${prev.label}`,
           layerName: 'Historial',
@@ -376,7 +391,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           undoable: false,
         },
         ...state.changelog,
-      ],
+      ].slice(0, MAX_CHANGELOG),
     }));
     get().addToast({ type: 'info', title: `Deshecho: ${prev.label}` });
   },
@@ -400,7 +415,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       isDirty: true,
       changelog: [
         {
-          id: `chg-redo-${Date.now()}`,
+          id: `chg-redo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTimeLabel(),
           action: `Rehacer: ${next.label}`,
           layerName: 'Historial',
@@ -408,7 +423,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           undoable: true,
         },
         ...state.changelog,
-      ],
+      ].slice(0, MAX_CHANGELOG),
     }));
     get().addToast({ type: 'info', title: `Rehecho: ${next.label}` });
   },
@@ -431,7 +446,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const layerName = name?.trim() || `Nueva_Capa_${count + 1}`;
     get().pushHistory('Crear capa', layerName, `Capa vacía "${layerName}" añadida.`, true);
     const newLayer: GeoLayer = {
-      id: `layer-${Date.now()}`,
+      id: newLayerId(),
       name: layerName,
       visible: true,
       locked: false,
@@ -458,8 +473,21 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       `${newLayers.length} archivo(s) importado(s).`,
       true
     );
+    // Surface import warnings (assumed/unsupported CRS...) once, then drop them from the layer
+    for (const l of newLayers) {
+      for (const w of l.importWarnings ?? []) {
+        get().addToast({ type: 'warning', title: `CRS de «${l.name}»`, message: w });
+        get().addOperationLog({
+          category: 'import',
+          title: `Aviso de importación: ${l.name}`,
+          detail: w,
+          status: 'warning',
+        });
+      }
+    }
+    const cleanLayers = newLayers.map(({ importWarnings: _w, ...rest }) => rest as GeoLayer);
     set((state) => ({
-      layers: [...newLayers, ...state.layers],
+      layers: [...cleanLayers, ...state.layers],
       activeLayerId: newLayers[0].id,
       selectedFeatureIds: [],
       filteredFeatureIds: null,
@@ -487,7 +515,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     get().pushHistory('Duplicar capa', copyName, `Copia de "${target.name}".`, true);
     const cloned: GeoLayer = {
       ...JSON.parse(JSON.stringify(target)),
-      id: `layer-${Date.now()}`,
+      id: newLayerId(),
       name: copyName,
       color: LAYER_PALETTE[(get().layers.length + 1) % LAYER_PALETTE.length],
       createdAt: new Date().toISOString(),
@@ -661,9 +689,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     );
 
     const clones: GeoFeature[] = [];
+    // Ids already used in the layer: a duplicate must never collide with them
+    const usedKeys = new Set(activeLayer.features.map((f, idx) => getFeatureKey(f, idx)));
     activeLayer.features.forEach((f, idx) => {
       if (selected.has(getFeatureKey(f, idx))) {
-        const newId = `${getFeatureKey(f, idx)}_copy_${Date.now().toString().slice(-4)}`;
+        const baseKey = getFeatureKey(f, idx);
+        let n = 1;
+        let newId = `${baseKey}_copy_${n}`;
+        while (usedKeys.has(newId)) newId = `${baseKey}_copy_${++n}`;
+        usedKeys.add(newId);
         const cloned = JSON.parse(JSON.stringify(f)) as GeoFeature;
         cloned.id = newId;
         if (cloned.properties && 'id' in cloned.properties) {

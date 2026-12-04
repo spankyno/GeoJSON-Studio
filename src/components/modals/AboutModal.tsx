@@ -165,7 +165,7 @@ export function AboutModal() {
             <div className="md:col-span-7 overflow-hidden rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-[#111317] flex items-center justify-center">
               {!imgError ? (
                 <img
-                  src="/og-image.png"
+                  src="/og-image.jpg"
                   alt="GeoJSON Studio — Vista de entorno cartográfico vectorial"
                   width={1200}
                   height={630}

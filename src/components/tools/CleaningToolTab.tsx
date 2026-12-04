@@ -90,7 +90,7 @@ export function CleaningToolTab() {
   if (!activeLayer) return null;
 
   const handlePreview = () => {
-    const res = geospatialService.previewCleaning(activeLayer.features, selectedOp, cleaningParams);
+    const res = geospatialService.previewCleaning(activeLayer.features, selectedOp, cleaningParams, activeLayer.crs);
     setCleaningPreview(res);
     addToast({
       type: 'info',
@@ -109,9 +109,16 @@ export function CleaningToolTab() {
         const preview = geospatialService.previewCleaning(
           activeLayer.features,
           selectedOp,
-          cleaningParams
+          cleaningParams,
+          activeLayer.crs
         );
-        const next = await cleanAsync(activeLayer.features, selectedOp, cleaningParams);
+        const next = await cleanAsync(
+          activeLayer.features,
+          selectedOp,
+          cleaningParams,
+          undefined,
+          activeLayer.crs
+        );
         replaceActiveLayerFeatures(next, activeMeta.label, preview.summary);
         setCleaningPreview(null);
         addOperationLog({
@@ -177,9 +184,9 @@ export function CleaningToolTab() {
         {activeMeta.paramType === 'sliver' && (
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-              <span>Umbral de área mínima (ha eq.)</span>
+              <span>Umbral de área mínima (ha)</span>
               <span className="font-mono tabular-nums text-sky-500">
-                {cleaningParams.sliverAreaThreshold}
+                {cleaningParams.sliverAreaThreshold} ha
               </span>
             </div>
             <input

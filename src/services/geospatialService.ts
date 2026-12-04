@@ -10,6 +10,7 @@ import {
   SimplificationConfig,
   SimplificationMetrics,
 } from '../types/gis';
+import { getMetricFrame, distanceM, areaToM2, type MetricFrame } from '../core/projections/frame';
 
 /**
  * Decoupled TypeScript contract for the Geospatial Engine (Phase 2 ready for Turf.js / TopoJSON / GEOS).
@@ -20,21 +21,30 @@ export interface IGeospatialEngine {
   countLayerVertices(features: GeoFeature[]): number;
   estimateLayerBytes(features: GeoFeature[]): number;
   inferGeometryCategory(features: GeoFeature[]): LayerGeometryCategory;
+  /**
+   * `crs` is the CRS of the feature coordinates. Tolerances and thresholds are always metres
+   * (area thresholds in hectares) and are converted internally, so results do not depend on
+   * whether the layer is in degrees, UTM, Web Mercator...
+   */
   previewSimplification(
     features: GeoFeature[],
-    config: SimplificationConfig
+    config: SimplificationConfig,
+    crs?: string
   ): { simplifiedFeatures: GeoFeature[]; metrics: SimplificationMetrics };
   previewCleaning(
     features: GeoFeature[],
     operationId: CleaningOperationId,
-    params: CleaningParams
+    params: CleaningParams,
+    crs?: string
   ): CleaningPreviewResult;
   applyCleaning(
     features: GeoFeature[],
     operationId: CleaningOperationId,
-    params: CleaningParams
+    params: CleaningParams,
+    crs?: string
   ): GeoFeature[];
-  hitTestPoint(feature: GeoFeature, lon: number, lat: number, toleranceDeg: number): boolean;
+  /** Point and tolerance are expressed in the same CRS as the feature coordinates. */
+  hitTestPoint(feature: GeoFeature, x: number, y: number, tolerance: number): boolean;
   intersectsBBox(feature: GeoFeature, bbox: [number, number, number, number]): boolean;
   intersectsPolygon(feature: GeoFeature, ring: Position[]): boolean;
   computeCentroid(geometry: GeoGeometry | null): [number, number] | null;
@@ -87,58 +97,60 @@ function extractPositions(geometry: GeoGeometry | null, out: Position[] = []): P
   return out;
 }
 
-function perpendicularDistance(pt: Position, lineStart: Position, lineEnd: Position): number {
-  const dx = lineEnd[0] - lineStart[0];
-  const dy = lineEnd[1] - lineStart[1];
-  if (dx === 0 && dy === 0) {
-    return Math.hypot(pt[0] - lineStart[0], pt[1] - lineStart[1]);
-  }
-  const t = ((pt[0] - lineStart[0]) * dx + (pt[1] - lineStart[1]) * dy) / (dx * dx + dy * dy);
-  const clamped = Math.max(0, Math.min(1, t));
-  const projX = lineStart[0] + clamped * dx;
-  const projY = lineStart[1] + clamped * dy;
-  return Math.hypot(pt[0] - projX, pt[1] - projY);
+/**
+ * All distances/areas below are computed on coordinates scaled to metres with a MetricFrame,
+ * so tolerances are metres whatever the layer CRS (degrees, UTM, Web Mercator...).
+ * Vertices are never modified, only selected.
+ */
+function perpendicularDistance(pt: Position, a: Position, b: Position, f: MetricFrame): number {
+  const dx = (b[0] - a[0]) * f.sx;
+  const dy = (b[1] - a[1]) * f.sy;
+  const px = (pt[0] - a[0]) * f.sx;
+  const py = (pt[1] - a[1]) * f.sy;
+  if (dx === 0 && dy === 0) return Math.hypot(px, py);
+  const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - t * dx, py - t * dy);
 }
 
-function douglasPeucker(points: Position[], tolerance: number): Position[] {
+function douglasPeucker(points: Position[], tolerance: number, f: MetricFrame): Position[] {
   if (points.length <= 2 || tolerance <= 0) return points;
   let maxDist = 0;
   let index = 0;
   const end = points.length - 1;
   for (let i = 1; i < end; i++) {
-    const d = perpendicularDistance(points[i], points[0], points[end]);
+    const d = perpendicularDistance(points[i], points[0], points[end], f);
     if (d > maxDist) {
       maxDist = d;
       index = i;
     }
   }
   if (maxDist > tolerance) {
-    const left = douglasPeucker(points.slice(0, index + 1), tolerance);
-    const right = douglasPeucker(points.slice(index), tolerance);
+    const left = douglasPeucker(points.slice(0, index + 1), tolerance, f);
+    const right = douglasPeucker(points.slice(index), tolerance, f);
     return [...left.slice(0, -1), ...right];
   }
   return [points[0], points[end]];
 }
 
-/** Effective triangle area for Visvalingam-Whyatt (×2 to avoid floating noise). */
-function triangleArea(a: Position, b: Position, c: Position): number {
-  return Math.abs((a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])) / 2);
+/** Effective triangle area in m² for Visvalingam-Whyatt. */
+function triangleArea(a: Position, b: Position, c: Position, f: MetricFrame): number {
+  const raw = Math.abs((a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])) / 2);
+  return raw * f.sx * f.sy;
 }
 
 /**
  * Visvalingam-Whyatt simplification.
- * Removes vertices with the smallest effective area until remaining points
- * have area above the threshold (tolerance interpreted as area in deg²).
+ * Removes vertices with the smallest effective area until the remaining ones exceed
+ * `areaThreshold` (m²).
  */
-function visvalingamWhyatt(points: Position[], areaThreshold: number, minPoints: number): Position[] {
+function visvalingamWhyatt(points: Position[], areaThreshold: number, minPoints: number, f: MetricFrame): Position[] {
   if (points.length <= minPoints || areaThreshold <= 0) return points.slice();
 
-  // Work on a mutable list of indices into the original array
   const pts = points.map((p) => [p[0], p[1]] as Position);
   const n = pts.length;
   const areas: number[] = new Array(n).fill(Infinity);
   for (let i = 1; i < n - 1; i++) {
-    areas[i] = triangleArea(pts[i - 1], pts[i], pts[i + 1]);
+    areas[i] = triangleArea(pts[i - 1], pts[i], pts[i + 1], f);
   }
 
   // Simple iterative removal (O(n²) – acceptable for typical GIS rings)
@@ -154,17 +166,15 @@ function visvalingamWhyatt(points: Position[], areaThreshold: number, minPoints:
     }
     if (minIdx < 0 || minArea >= areaThreshold) break;
 
-    // Remove vertex
     pts.splice(minIdx, 1);
     areas.splice(minIdx, 1);
     remaining--;
 
-    // Recompute neighbouring areas
     if (minIdx - 1 >= 1 && minIdx - 1 < pts.length - 1) {
-      areas[minIdx - 1] = triangleArea(pts[minIdx - 2], pts[minIdx - 1], pts[minIdx]);
+      areas[minIdx - 1] = triangleArea(pts[minIdx - 2], pts[minIdx - 1], pts[minIdx], f);
     }
     if (minIdx >= 1 && minIdx < pts.length - 1) {
-      areas[minIdx] = triangleArea(pts[minIdx - 1], pts[minIdx], pts[minIdx + 1]);
+      areas[minIdx] = triangleArea(pts[minIdx - 1], pts[minIdx], pts[minIdx + 1], f);
     }
   }
 
@@ -200,7 +210,8 @@ function buildSharedVertexKeys(features: GeoFeature[]): Set<string> {
 function douglasPeuckerAnchored(
   points: Position[],
   tolerance: number,
-  locked: Set<string>
+  locked: Set<string>,
+  f: MetricFrame
 ): Position[] {
   if (points.length <= 2 || tolerance <= 0) return points;
 
@@ -212,13 +223,13 @@ function douglasPeuckerAnchored(
   anchors.push(points.length - 1);
 
   if (anchors.length === 2) {
-    return douglasPeucker(points, tolerance);
+    return douglasPeucker(points, tolerance, f);
   }
 
   const out: Position[] = [];
   for (let a = 0; a < anchors.length - 1; a++) {
     const slice = points.slice(anchors[a], anchors[a + 1] + 1);
-    const simplified = douglasPeucker(slice, tolerance);
+    const simplified = douglasPeucker(slice, tolerance, f);
     if (a === 0) out.push(...simplified);
     else out.push(...simplified.slice(1));
   }
@@ -230,31 +241,31 @@ function simplifyRing(
   tolerance: number,
   isClosedPolygon: boolean,
   algorithm: 'douglas-peucker' | 'visvalingam-whyatt',
-  locked: Set<string> = new Set()
+  locked: Set<string>,
+  f: MetricFrame
 ): Position[] {
   const minPts = isClosedPolygon ? 4 : 2;
   if (ring.length <= minPts) return ring;
 
   let simplified: Position[];
   if (algorithm === 'visvalingam-whyatt') {
-    const areaThresh = tolerance * tolerance * 0.5;
-    simplified = visvalingamWhyatt(ring, areaThresh, minPts);
+    const areaThresh = tolerance * tolerance * 0.5; // m²
+    simplified = visvalingamWhyatt(ring, areaThresh, minPts, f);
     // Re-inject locked vertices that were dropped
     if (locked.size > 0) {
       const kept = new Set(simplified.map(coordKey));
       for (let i = 1; i < ring.length - 1; i++) {
         const k = coordKey(ring[i]);
         if (locked.has(k) && !kept.has(k)) {
-          // Insert nearest in chain order
           simplified.splice(Math.min(i, simplified.length - 1), 0, ring[i]);
           kept.add(k);
         }
       }
     }
   } else if (locked.size > 0) {
-    simplified = douglasPeuckerAnchored(ring, tolerance, locked);
+    simplified = douglasPeuckerAnchored(ring, tolerance, locked, f);
   } else {
-    simplified = douglasPeucker(ring, tolerance);
+    simplified = douglasPeucker(ring, tolerance, f);
   }
 
   if (isClosedPolygon && simplified.length < 4) {
@@ -273,11 +284,12 @@ function simplifyRing(
 function simplifyGeometry(
   geometry: GeoGeometry | null,
   config: SimplificationConfig,
-  locked: Set<string> = new Set()
+  locked: Set<string>,
+  f: MetricFrame
 ): GeoGeometry | null {
   if (!geometry) return null;
   const algo = config.algorithm;
-  const tol = config.tolerance;
+  const tol = config.tolerance; // metres
 
   switch (geometry.type) {
     case 'Point':
@@ -285,27 +297,27 @@ function simplifyGeometry(
       return geometry;
     case 'LineString': {
       const coords = geometry.coordinates as Position[];
-      return { ...geometry, coordinates: simplifyRing(coords, tol, false, algo, locked) };
+      return { ...geometry, coordinates: simplifyRing(coords, tol, false, algo, locked, f) };
     }
     case 'MultiLineString': {
       const lines = geometry.coordinates as Position[][];
-      return { ...geometry, coordinates: lines.map((l) => simplifyRing(l, tol, false, algo, locked)) };
+      return { ...geometry, coordinates: lines.map((l) => simplifyRing(l, tol, false, algo, locked, f)) };
     }
     case 'Polygon': {
       const rings = geometry.coordinates as Position[][];
-      return { ...geometry, coordinates: rings.map((r) => simplifyRing(r, tol, true, algo, locked)) };
+      return { ...geometry, coordinates: rings.map((r) => simplifyRing(r, tol, true, algo, locked, f)) };
     }
     case 'MultiPolygon': {
       const polys = geometry.coordinates as Position[][][];
       return {
         ...geometry,
-        coordinates: polys.map((p) => p.map((r) => simplifyRing(r, tol, true, algo, locked))),
+        coordinates: polys.map((p) => p.map((r) => simplifyRing(r, tol, true, algo, locked, f))),
       };
     }
     case 'GeometryCollection': {
       return {
         ...geometry,
-        geometries: (geometry.geometries ?? []).map((g) => simplifyGeometry(g, config, locked)!),
+        geometries: (geometry.geometries ?? []).map((g) => simplifyGeometry(g, config, locked, f)!),
       };
     }
     default:
@@ -398,7 +410,8 @@ export const geospatialService: IGeospatialEngine = {
     return 'Mixed';
   },
 
-  previewSimplification(features: GeoFeature[], config: SimplificationConfig) {
+  previewSimplification(features: GeoFeature[], config: SimplificationConfig, crs = 'EPSG:4326') {
+    const frame = getMetricFrame(features, crs);
     const originalVertices = this.countLayerVertices(features);
     const originalBytes = this.estimateLayerBytes(features);
     const locked =
@@ -407,7 +420,7 @@ export const geospatialService: IGeospatialEngine = {
         : new Set<string>();
     const simplifiedFeatures = features.map((f) => ({
       ...f,
-      geometry: simplifyGeometry(f.geometry, config, locked),
+      geometry: simplifyGeometry(f.geometry, config, locked, frame),
     }));
     const simplifiedVertices = this.countLayerVertices(simplifiedFeatures);
     const estimatedBytes = this.estimateLayerBytes(simplifiedFeatures);
@@ -436,11 +449,13 @@ export const geospatialService: IGeospatialEngine = {
   previewCleaning(
     features: GeoFeature[],
     operationId: CleaningOperationId,
-    params: CleaningParams
+    params: CleaningParams,
+    crs = 'EPSG:4326'
   ): CleaningPreviewResult {
     const affectedFeatureIds: string[] = [];
     const details: string[] = [];
-    const tol = Math.max(params.snapTolerance * 0.001, 1e-10);
+    const frame = getMetricFrame(features, crs);
+    const tol = Math.max(params.snapTolerance, 1e-6); // metres
 
     features.forEach((f, idx) => {
       const key = getFeatureKey(f, idx);
@@ -457,17 +472,20 @@ export const geospatialService: IGeospatialEngine = {
         }
         case 'remove-slivers': {
           if (geom?.type === 'Polygon' || geom?.type === 'MultiPolygon') {
-            const area =
+            const area = areaToM2(
               geom.type === 'Polygon'
                 ? ringAreaApprox((geom.coordinates as Position[][])[0] ?? [])
                 : (geom.coordinates as Position[][][]).reduce(
                     (acc, poly) => acc + ringAreaApprox(poly[0] ?? []),
                     0
-                  );
-            if (area < params.sliverAreaThreshold * 0.0001) {
+                  ),
+              frame
+            );
+            // Threshold is expressed in hectares (1 ha = 10 000 m²)
+            if (area < params.sliverAreaThreshold * 10_000) {
               affectedFeatureIds.push(key);
               details.push(
-                `Registro #${key} (${String(f.properties?.name ?? 'Sin nombre')}): área residual ${area.toExponential(2)}.`
+                `Registro #${key} (${String(f.properties?.name ?? 'Sin nombre')}): área residual ${area < 1 ? area.toExponential(2) : Math.round(area).toLocaleString('es-ES')} m².`
               );
             }
           }
@@ -513,7 +531,7 @@ export const geospatialService: IGeospatialEngine = {
           const pts = extractPositions(geom);
           let hasRedundant = false;
           for (let i = 1; i < pts.length; i++) {
-            if (Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) < tol) {
+            if (distanceM(pts[i], pts[i - 1], frame) < tol) {
               hasRedundant = true;
               break;
             }
@@ -552,14 +570,7 @@ export const geospatialService: IGeospatialEngine = {
           if (geom?.type === 'LineString' || geom?.type === 'MultiLineString') {
             const pts = extractPositions(geom);
             for (let i = 2; i < pts.length; i++) {
-              const d = pointToSegmentDist(
-                pts[i][0],
-                pts[i][1],
-                pts[i - 2][0],
-                pts[i - 2][1],
-                pts[i - 1][0],
-                pts[i - 1][1]
-              );
+              const d = perpendicularDistance(pts[i], pts[i - 2], pts[i - 1], frame);
               if (d < tol) {
                 affectedFeatureIds.push(key);
                 details.push(`Registro #${key}: tramo colineal / superpuesto detectado.`);
@@ -583,8 +594,8 @@ export const geospatialService: IGeospatialEngine = {
                 const oStart = opts[0];
                 const oEnd = opts[opts.length - 1];
                 return (
-                  Math.hypot(start[0] - oEnd[0], start[1] - oEnd[1]) < params.mergeMaxGap * 0.001 ||
-                  Math.hypot(end[0] - oStart[0], end[1] - oStart[1]) < params.mergeMaxGap * 0.001
+                  distanceM(start, oEnd, frame) < params.mergeMaxGap ||
+                  distanceM(end, oStart, frame) < params.mergeMaxGap
                 );
               });
               if (shares) {
@@ -625,11 +636,13 @@ export const geospatialService: IGeospatialEngine = {
   applyCleaning(
     features: GeoFeature[],
     operationId: CleaningOperationId,
-    params: CleaningParams
+    params: CleaningParams,
+    crs = 'EPSG:4326'
   ): GeoFeature[] {
-    const preview = this.previewCleaning(features, operationId, params);
+    const preview = this.previewCleaning(features, operationId, params, crs);
     const affectedSet = new Set(preview.affectedFeatureIds);
-    const tol = Math.max(params.snapTolerance * 0.001, 1e-10);
+    const frame = getMetricFrame(features, crs);
+    const tol = Math.max(params.snapTolerance, 1e-6); // metres
 
     // Destructive removals (slivers: try merge into nearest larger polygon first)
     if (operationId === 'remove-slivers') {
@@ -672,9 +685,10 @@ export const geospatialService: IGeospatialEngine = {
         const sb = bboxOf(sliver);
         if (!sb) continue;
         const [sx, sy] = center(sb);
-        let best: GeoFeature | null = null;
+        let bestIdx = -1;
         let bestDist = Infinity;
-        for (const k of kept) {
+        for (let ki = 0; ki < kept.length; ki++) {
+          const k = kept[ki];
           if (k.geometry?.type !== 'Polygon' && k.geometry?.type !== 'MultiPolygon') continue;
           const kb = bboxOf(k);
           if (!kb) continue;
@@ -685,20 +699,24 @@ export const geospatialService: IGeospatialEngine = {
           const score = d / Math.max(area, 1e-12);
           if (score < bestDist) {
             bestDist = score;
-            best = k;
+            bestIdx = ki;
           }
         }
-        if (best) {
+        if (bestIdx >= 0) {
+          const best = kept[bestIdx];
           // Tag neighbor with merge metadata (geometry of neighbor unchanged — full topological
           // dissolve needs JSTS; we record the merge in properties for traceability)
           const mergedFrom = String(sliver.properties?.name ?? sliver.id ?? 'sliver');
-          best.properties = {
+          kept[bestIdx] = {
+            ...best,
+            properties: {
             ...best.properties,
             _merged_slivers: String(best.properties?._merged_slivers ?? '')
               .split(',')
               .filter(Boolean)
               .concat(mergedFrom)
               .join(','),
+            },
           };
         }
         // Sliver itself is dropped (not kept)
@@ -751,7 +769,7 @@ export const geospatialService: IGeospatialEngine = {
         const out: Position[] = [ring[0]];
         for (let i = 1; i < ring.length; i++) {
           const prev = out[out.length - 1];
-          if (Math.hypot(ring[i][0] - prev[0], ring[i][1] - prev[1]) >= tol) {
+          if (distanceM(ring[i], prev, frame) >= tol) {
             out.push(ring[i]);
           }
         }
@@ -859,7 +877,7 @@ export const geospatialService: IGeospatialEngine = {
         }
       });
 
-      const gap = params.mergeMaxGap * 0.001;
+      const gap = params.mergeMaxGap; // metres
       const merged: GeoFeature[] = [];
       for (let i = 0; i < lines.length; i++) {
         if (lines[i].used) continue;
@@ -873,21 +891,21 @@ export const geospatialService: IGeospatialEngine = {
             const other = lines[j].pts;
             const end = pts[pts.length - 1];
             const start = pts[0];
-            if (Math.hypot(end[0] - other[0][0], end[1] - other[0][1]) < gap) {
+            if (distanceM(end, other[0], frame) < gap) {
               pts = pts.concat(other.slice(1));
               lines[j].used = true;
               grew = true;
             } else if (
-              Math.hypot(end[0] - other[other.length - 1][0], end[1] - other[other.length - 1][1]) < gap
+              distanceM(end, other[other.length - 1], frame) < gap
             ) {
               pts = pts.concat([...other].reverse().slice(1));
               lines[j].used = true;
               grew = true;
-            } else if (Math.hypot(start[0] - other[other.length - 1][0], start[1] - other[other.length - 1][1]) < gap) {
+            } else if (distanceM(start, other[other.length - 1], frame) < gap) {
               pts = other.slice(0, -1).concat(pts);
               lines[j].used = true;
               grew = true;
-            } else if (Math.hypot(start[0] - other[0][0], start[1] - other[0][1]) < gap) {
+            } else if (distanceM(start, other[0], frame) < gap) {
               pts = [...other].reverse().slice(0, -1).concat(pts);
               lines[j].used = true;
               grew = true;
@@ -906,18 +924,18 @@ export const geospatialService: IGeospatialEngine = {
     return features;
   },
 
-  hitTestPoint(feature: GeoFeature, lon: number, lat: number, toleranceDeg: number): boolean {
+  hitTestPoint(feature: GeoFeature, lon: number, lat: number, tolerance: number): boolean {
     const geom = feature.geometry;
     if (!geom) return false;
 
     switch (geom.type) {
       case 'Point': {
         const [px, py] = geom.coordinates as Position;
-        return Math.hypot(px - lon, py - lat) <= toleranceDeg * 1.4;
+        return Math.hypot(px - lon, py - lat) <= tolerance * 1.4;
       }
       case 'MultiPoint': {
         return (geom.coordinates as Position[]).some(
-          ([px, py]) => Math.hypot(px - lon, py - lat) <= toleranceDeg * 1.4
+          ([px, py]) => Math.hypot(px - lon, py - lat) <= tolerance * 1.4
         );
       }
       case 'LineString': {
@@ -925,7 +943,7 @@ export const geospatialService: IGeospatialEngine = {
         for (let i = 0; i < pts.length - 1; i++) {
           if (
             pointToSegmentDist(lon, lat, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) <=
-            toleranceDeg
+            tolerance
           ) {
             return true;
           }
@@ -937,7 +955,7 @@ export const geospatialService: IGeospatialEngine = {
           for (let i = 0; i < pts.length - 1; i++) {
             if (
               pointToSegmentDist(lon, lat, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) <=
-              toleranceDeg
+              tolerance
             ) {
               return true;
             }

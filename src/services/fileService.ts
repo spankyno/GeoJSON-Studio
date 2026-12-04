@@ -1,5 +1,9 @@
+import Papa from 'papaparse';
+import { feature as topoFeature } from 'topojson-client';
+import { topology as buildTopology } from 'topojson-server';
+import { newLayerId } from '../core/ids';
 import { LAYER_PALETTE } from '../data/demoGeoJSON';
-import { transformCoords as crsTransformCoords } from '../core/projections/crs';
+import { detectCrs, normalizeCrs, transformCoords as crsTransformCoords } from '../core/projections/crs';
 import { ExportOptions, GeoFeature, GeoLayer } from '../types/gis';
 import { geospatialService } from './geospatialService';
 
@@ -10,55 +14,6 @@ export interface SavedProjectPayload {
   crs: string;
   savedAt: string;
   layers: GeoLayer[];
-}
-
-
-/** Web Mercator (EPSG:3857) <-> WGS84 (EPSG:4326) without external deps. */
-function lonLatToWebMercator(lon: number, lat: number): [number, number] {
-  const x = (lon * 20037508.34) / 180;
-  let y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / (Math.PI / 180);
-  y = (y * 20037508.34) / 180;
-  return [x, y];
-}
-
-function webMercatorToLonLat(x: number, y: number): [number, number] {
-  const lon = (x / 20037508.34) * 180;
-  let lat = (y / 20037508.34) * 180;
-  lat = (180 / Math.PI) * (2 * Math.atan(Math.exp((lat * Math.PI) / 180)) - Math.PI / 2);
-  return [lon, lat];
-}
-
-function transformPosition(
-  pos: number[],
-  fromCrs: string,
-  toCrs: string
-): number[] {
-  if (fromCrs === toCrs || !toCrs) return pos;
-  const lon = pos[0];
-  const lat = pos[1];
-  const rest = pos.slice(2);
-  // Assume source data is EPSG:4326 unless marked otherwise
-  if ((fromCrs.includes('4326') || fromCrs === 'EPSG:4326') && toCrs.includes('3857')) {
-    const [x, y] = lonLatToWebMercator(lon, lat);
-    return [x, y, ...rest];
-  }
-  if ((fromCrs.includes('3857') || fromCrs === 'EPSG:3857') && toCrs.includes('4326')) {
-    const [lo, la] = webMercatorToLonLat(lon, lat);
-    return [lo, la, ...rest];
-  }
-  // EPSG:25830 and others: leave as-is with a no-op (proj4 optional at runtime)
-  return pos;
-}
-
-function transformCoords(coords: unknown, fromCrs: string, toCrs: string): unknown {
-  if (typeof coords === 'number') return coords;
-  if (Array.isArray(coords)) {
-    if (coords.length >= 2 && typeof coords[0] === 'number' && typeof coords[1] === 'number') {
-      return transformPosition(coords as number[], fromCrs, toCrs);
-    }
-    return coords.map((c) => transformCoords(c, fromCrs, toCrs));
-  }
-  return coords;
 }
 
 
@@ -73,226 +28,184 @@ function roundCoords(coords: unknown, precision: number): unknown {
   return coords;
 }
 
-/** Decode a TopoJSON arc index (positive or negative) into absolute coordinates. */
-function decodeTopoArc(arcs: number[][][], index: number): number[][] {
-  const absolute: number[][] = [];
-  const arc = index < 0 ? arcs[~index] : arcs[index];
-  if (!arc || arc.length === 0) return absolute;
-  let x = 0;
-  let y = 0;
-  const points = index < 0 ? [...arc].reverse() : arc;
-  for (const p of points) {
-    x += p[0];
-    y += p[1];
-    absolute.push([x, y]);
-  }
-  if (index < 0) absolute.reverse();
-  return absolute;
-}
-
-function topoGeometryToGeoJSON(
-  geom: Record<string, unknown>,
-  arcs: number[][][]
-): GeoFeature['geometry'] | null {
-  if (!geom || !geom.type) return null;
-  const type = String(geom.type);
-
-  if (type === 'Point' || type === 'MultiPoint') {
-    return { type: type as 'Point' | 'MultiPoint', coordinates: geom.coordinates as never };
-  }
-
-  if (type === 'LineString' && Array.isArray(geom.arcs)) {
-    const coords: number[][] = [];
-    for (const arcIdx of geom.arcs as number[]) {
-      const decoded = decodeTopoArc(arcs, arcIdx);
-      if (coords.length && decoded.length) coords.push(...decoded.slice(1));
-      else coords.push(...decoded);
-    }
-    return { type: 'LineString', coordinates: coords };
-  }
-
-  if (type === 'MultiLineString' && Array.isArray(geom.arcs)) {
-    const lines = (geom.arcs as number[][]).map((lineArcs) => {
-      const coords: number[][] = [];
-      for (const arcIdx of lineArcs) {
-        const decoded = decodeTopoArc(arcs, arcIdx);
-        if (coords.length && decoded.length) coords.push(...decoded.slice(1));
-        else coords.push(...decoded);
-      }
-      return coords;
-    });
-    return { type: 'MultiLineString', coordinates: lines };
-  }
-
-  if (type === 'Polygon' && Array.isArray(geom.arcs)) {
-    const rings = (geom.arcs as number[][]).map((ringArcs) => {
-      const coords: number[][] = [];
-      for (const arcIdx of ringArcs) {
-        const decoded = decodeTopoArc(arcs, arcIdx);
-        if (coords.length && decoded.length) coords.push(...decoded.slice(1));
-        else coords.push(...decoded);
-      }
-      return coords;
-    });
-    return { type: 'Polygon', coordinates: rings };
-  }
-
-  if (type === 'MultiPolygon' && Array.isArray(geom.arcs)) {
-    const polys = (geom.arcs as number[][][]).map((poly) =>
-      poly.map((ringArcs) => {
-        const coords: number[][] = [];
-        for (const arcIdx of ringArcs) {
-          const decoded = decodeTopoArc(arcs, arcIdx);
-          if (coords.length && decoded.length) coords.push(...decoded.slice(1));
-          else coords.push(...decoded);
-        }
-        return coords;
-      })
-    );
-    return { type: 'MultiPolygon', coordinates: polys };
-  }
-
-  if (type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
-    return {
-      type: 'GeometryCollection',
-      geometries: (geom.geometries as Record<string, unknown>[])
-        .map((g) => topoGeometryToGeoJSON(g, arcs))
-        .filter(Boolean) as never,
-    };
-  }
-
-  return null;
-}
-
-function featuresFromTopoJSON(topology: Record<string, unknown>): GeoFeature[] {
-  const arcs = (topology.arcs as number[][][]) ?? [];
-  const objects = (topology.objects as Record<string, Record<string, unknown>>) ?? {};
+/**
+ * TopoJSON -> GeoJSON features using topojson-client, which correctly handles
+ * `transform` (quantization), delta-encoded arcs and reversed (negative) arc indices.
+ */
+export function featuresFromTopoJSON(topology: Record<string, unknown>): GeoFeature[] {
+  const objects = (topology.objects as Record<string, unknown>) ?? {};
+  const names = Object.keys(objects);
   const features: GeoFeature[] = [];
-  let idx = 0;
 
-  for (const obj of Object.values(objects)) {
+  for (const name of names) {
+    const obj = objects[name];
     if (!obj) continue;
-    if (obj.type === 'GeometryCollection' && Array.isArray(obj.geometries)) {
-      for (const g of obj.geometries as Record<string, unknown>[]) {
-        const geometry = topoGeometryToGeoJSON(g, arcs);
-        features.push({
-          type: 'Feature',
-          id: (g.id as string | number) ?? idx + 1,
-          properties: (g.properties as Record<string, never>) ?? {},
-          geometry,
-        });
-        idx++;
-      }
-    } else {
-      const geometry = topoGeometryToGeoJSON(obj, arcs);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const converted = topoFeature(topology as any, obj as any) as any;
+    const list: GeoFeature[] =
+      converted.type === 'FeatureCollection' ? converted.features : [converted];
+    list.forEach((f, i) => {
+      // With several objects the ids may repeat between them: namespace them.
+      const rawId = f.id ?? f.properties?.id;
+      const baseId = typeof rawId === 'string' || typeof rawId === 'number' ? rawId : i + 1;
       features.push({
         type: 'Feature',
-        id: (obj.id as string | number) ?? idx + 1,
-        properties: (obj.properties as Record<string, never>) ?? {},
-        geometry,
+        id: names.length > 1 ? `${name}:${baseId}` : baseId,
+        properties: f.properties ?? {},
+        geometry: f.geometry ?? null,
       });
-      idx++;
-    }
+    });
   }
   return features;
 }
 
-function toWkt(geometry: GeoFeature['geometry']): string {
+// ---------------------------------------------------------------------------
+// WKT
+// ---------------------------------------------------------------------------
+
+export function toWkt(geometry: GeoFeature['geometry']): string {
   if (!geometry) return '';
-  const fmt = (p: number[]) => `${p[0]} ${p[1]}`;
+  const pos = (p: number[]) => p.join(' ');
+  const line = (l: number[][]) => `(${l.map(pos).join(', ')})`;
+  const poly = (rings: number[][][]) => `(${rings.map(line).join(', ')})`;
+  const c = geometry.coordinates as never;
+  const isEmpty = !geometry.coordinates || (Array.isArray(c) && (c as unknown[]).length === 0);
+
   switch (geometry.type) {
-    case 'Point': {
-      const c = geometry.coordinates as number[];
-      return `POINT (${fmt(c)})`;
-    }
-    case 'LineString': {
-      const c = geometry.coordinates as number[][];
-      return `LINESTRING (${c.map(fmt).join(', ')})`;
-    }
-    case 'Polygon': {
-      const rings = geometry.coordinates as number[][][];
-      return `POLYGON (${rings.map((r) => `(${r.map(fmt).join(', ')})`).join(', ')})`;
-    }
-    case 'MultiPoint': {
-      const c = geometry.coordinates as number[][];
-      return `MULTIPOINT (${c.map((p) => `(${fmt(p)})`).join(', ')})`;
-    }
-    case 'MultiLineString': {
-      const lines = geometry.coordinates as number[][][];
-      return `MULTILINESTRING (${lines.map((l) => `(${l.map(fmt).join(', ')})`).join(', ')})`;
-    }
-    case 'MultiPolygon': {
-      const polys = geometry.coordinates as number[][][][];
-      return `MULTIPOLYGON (${polys
-        .map((poly) => `(${poly.map((r) => `(${r.map(fmt).join(', ')})`).join(', ')})`)
-        .join(', ')})`;
+    case 'Point':
+      return isEmpty ? 'POINT EMPTY' : `POINT (${pos(c as number[])})`;
+    case 'LineString':
+      return isEmpty ? 'LINESTRING EMPTY' : `LINESTRING ${line(c as number[][])}`;
+    case 'Polygon':
+      return isEmpty ? 'POLYGON EMPTY' : `POLYGON ${poly(c as number[][][])}`;
+    case 'MultiPoint':
+      return isEmpty
+        ? 'MULTIPOINT EMPTY'
+        : `MULTIPOINT (${(c as number[][]).map((p) => `(${pos(p)})`).join(', ')})`;
+    case 'MultiLineString':
+      return isEmpty
+        ? 'MULTILINESTRING EMPTY'
+        : `MULTILINESTRING (${(c as number[][][]).map(line).join(', ')})`;
+    case 'MultiPolygon':
+      return isEmpty
+        ? 'MULTIPOLYGON EMPTY'
+        : `MULTIPOLYGON (${(c as number[][][][]).map(poly).join(', ')})`;
+    case 'GeometryCollection': {
+      const parts = (geometry.geometries ?? []).map((g) => toWkt(g)).filter(Boolean);
+      return parts.length ? `GEOMETRYCOLLECTION (${parts.join(', ')})` : 'GEOMETRYCOLLECTION EMPTY';
     }
     default:
-      return geometry.type;
+      return '';
   }
 }
 
+type WktTree = number[] | WktTree[];
 
-
-function parseSimpleWkt(wkt: string): GeoFeature['geometry'] {
-  const s = wkt.trim().replace(/\s+/g, ' ');
-  const point = s.match(/^POINT\s*Z?\s*\(\s*([^\s]+)\s+([^\s]+)/i);
-  if (point) return { type: 'Point', coordinates: [Number(point[1]), Number(point[2])] };
-  const line = s.match(/^LINESTRING\s*Z?\s*\((.+)\)$/i);
-  if (line) {
-    const coords = line[1].split(',').map((p) => p.trim().split(/\s+/).map(Number));
-    return { type: 'LineString', coordinates: coords };
-  }
-  const poly = s.match(/^POLYGON\s*Z?\s*\(\((.+)\)\)$/i);
-  if (poly) {
-    // only outer ring (simple)
-    const coords = poly[1].split(',').map((p) => p.trim().split(/\s+/).map(Number));
-    return { type: 'Polygon', coordinates: [coords] };
-  }
-  return null;
-}
-
-function detectDelimiter(headerLine: string): string {
-  const candidates = [',', ';', '\t', '|'];
-  let best = ',';
-  let bestCount = -1;
-  for (const d of candidates) {
-    // naive count outside quotes
-    let count = 0;
-    let inQ = false;
-    for (let i = 0; i < headerLine.length; i++) {
-      const ch = headerLine[i];
-      if (ch === '"') inQ = !inQ;
-      else if (!inQ && ch === d) count++;
-    }
-    if (count > bestCount) {
-      bestCount = count;
-      best = d;
-    }
-  }
-  return best;
-}
-
-function parseCsvLine(line: string, delimiter: string): string[] {
-  const out: string[] = [];
+function readWktGroup(s: string, start: number, keepDims: number): [WktTree[], number] {
+  // s[start] === '('
+  const items: WktTree[] = [];
   let cur = '';
-  let inQ = false;
-  for (let c = 0; c < line.length; c++) {
-    const ch = line[c];
-    if (ch === '"') {
-      if (inQ && line[c + 1] === '"') {
-        cur += '"';
-        c++;
-      } else inQ = !inQ;
-    } else if (ch === delimiter && !inQ) {
-      out.push(cur);
+  const flush = () => {
+    if (!cur.trim()) return;
+    const nums = cur.trim().split(/\s+/).map(Number);
+    if (nums.length < 2 || nums.some((n) => !Number.isFinite(n))) {
+      throw new Error('WKT coordinate');
+    }
+    items.push(nums.slice(0, keepDims));
+    cur = '';
+  };
+  let i = start + 1;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '(') {
+      const [group, next] = readWktGroup(s, i, keepDims);
+      items.push(group);
       cur = '';
+      i = next;
+    } else if (ch === ',') {
+      flush();
+      cur = '';
+      i++;
+    } else if (ch === ')') {
+      flush();
+      return [items, i + 1];
     } else {
       cur += ch;
+      i++;
     }
   }
-  out.push(cur);
-  return out.map((s) => s.trim().replace(/^"|"$/g, ''));
+  throw new Error('WKT unbalanced');
+}
+
+/** Split the top-level members of a GEOMETRYCOLLECTION body. */
+function splitTopLevel(body: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of body) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) {
+      parts.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+
+/**
+ * Parse WKT/EWKT: POINT, LINESTRING, POLYGON (with holes), MULTIPOINT, MULTILINESTRING,
+ * MULTIPOLYGON and GEOMETRYCOLLECTION, optional Z/M dimensions, EMPTY and `SRID=n;` prefix.
+ * Returns null when the text is not valid WKT.
+ */
+export function parseWkt(wkt: string): GeoFeature['geometry'] {
+  try {
+    const s = wkt.trim().replace(/^SRID=\d+;/i, '').replace(/\s+/g, ' ');
+    const m = s.match(/^([A-Za-z]+)\s*(ZM|Z|M)?\s*(EMPTY|\(.*\))$/);
+    if (!m) return null;
+    const type = m[1].toUpperCase();
+    const dim = (m[2] ?? '').toUpperCase();
+    const body = m[3];
+    // Keep Z when present, drop M (GeoJSON has no measure value)
+    const keepDims = dim === 'M' ? 2 : 3;
+    const empty = body === 'EMPTY';
+
+    if (type === 'GEOMETRYCOLLECTION') {
+      if (empty) return { type: 'GeometryCollection', geometries: [] };
+      const members = splitTopLevel(body.slice(1, -1))
+        .map((part) => parseWkt(part))
+        .filter(Boolean) as NonNullable<GeoFeature['geometry']>[];
+      return { type: 'GeometryCollection', geometries: members };
+    }
+
+    const [tree] = empty ? [[] as WktTree[]] : readWktGroup(body, 0, keepDims);
+    const t = tree as unknown as never;
+    switch (type) {
+      case 'POINT':
+        return { type: 'Point', coordinates: empty ? [] : (t as number[][])[0] };
+      case 'LINESTRING':
+        return { type: 'LineString', coordinates: t };
+      case 'POLYGON':
+        return { type: 'Polygon', coordinates: t };
+      case 'MULTIPOINT':
+        // Both `MULTIPOINT (1 2, 3 4)` and `MULTIPOINT ((1 2), (3 4))` are valid WKT
+        return {
+          type: 'MultiPoint',
+          coordinates: (tree as WktTree[]).map((p) =>
+            Array.isArray(p[0]) ? (p as number[][])[0] : p
+          ) as never,
+        };
+      case 'MULTILINESTRING':
+        return { type: 'MultiLineString', coordinates: t };
+      case 'MULTIPOLYGON':
+        return { type: 'MultiPolygon', coordinates: t };
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
 }
 
 function normalizeHeader(h: string): string {
@@ -322,16 +235,19 @@ export const fileService = {
     for (let i = 0; i < fileArr.length; i++) {
       const file = fileArr[i];
       let text = await file.text();
-      // Strip BOM and normalize newlines
-      text = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      const rawLines = text.split('\n').filter((l) => l.trim().length > 0);
-      if (rawLines.length < 2) {
+      // Strip BOM; papaparse handles quoted fields (including embedded newlines and delimiters)
+      text = text.replace(/^\uFEFF/, '');
+      const parsedCsv = Papa.parse<string[]>(text, {
+        delimitersToGuess: [',', ';', '\t', '|'],
+        skipEmptyLines: 'greedy',
+      });
+      const rows = parsedCsv.data.map((r) => r.map((c) => String(c ?? '').trim()));
+      if (rows.length < 2) {
         throw new Error(`CSV "${file.name}" vacío o sin filas de datos.`);
       }
 
-      const delimiter = detectDelimiter(rawLines[0]);
-      const headersRaw = parseCsvLine(rawLines[0], delimiter);
-      const headers = headersRaw.map((h) => h || 'col');
+      const delimiter = parsedCsv.meta.delimiter || ',';
+      const headers = rows[0].map((h) => h || 'col');
       const normalized = headers.map(normalizeHeader);
 
       let lonIdx = normalized.findIndex((h) => LON_ALIASES.has(h));
@@ -356,8 +272,8 @@ export const fileService = {
 
       const features: GeoFeature[] = [];
       let skipped = 0;
-      for (let r = 1; r < rawLines.length; r++) {
-        const cols = parseCsvLine(rawLines[r], delimiter);
+      for (let r = 1; r < rows.length; r++) {
+        const cols = rows[r];
         if (cols.every((c) => !c)) {
           skipped++;
           continue;
@@ -366,6 +282,7 @@ export const fileService = {
         headers.forEach((h, hi) => {
           const raw = cols[hi] ?? '';
           if (raw === '') props[h] = null;
+          else if (/^[+-]?0\d+$/.test(raw)) props[h] = raw; // leading zeros: keep as text
           else if (/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(raw)) props[h] = Number(raw);
           else if (raw.toLowerCase() === 'true') props[h] = true;
           else if (raw.toLowerCase() === 'false') props[h] = false;
@@ -374,7 +291,7 @@ export const fileService = {
 
         let geometry: GeoFeature['geometry'] = null;
         if (wktIdx >= 0 && cols[wktIdx]) {
-          geometry = parseSimpleWkt(cols[wktIdx]);
+          geometry = parseWkt(cols[wktIdx]);
         } else if (lonIdx >= 0 && latIdx >= 0) {
           const lon = Number(String(cols[lonIdx]).replace(',', '.'));
           const lat = Number(String(cols[latIdx]).replace(',', '.'));
@@ -398,14 +315,16 @@ export const fileService = {
       }
 
       const layerName = file.name.replace(/\.csv$/i, '');
+      const csvCrs = detectCrs(features);
       imported.push({
-        id: `layer-${Date.now()}-${i}`,
+        id: newLayerId(),
         name: layerName,
         visible: true,
         locked: false,
         color: LAYER_PALETTE[(existingLayerCount + i) % LAYER_PALETTE.length],
         opacity: 0.7,
-        crs: 'EPSG:4326',
+        crs: csvCrs.crs,
+        importWarnings: csvCrs.warning ? [csvCrs.warning] : undefined,
         features,
         geometryType: geospatialService.inferGeometryCategory(features),
         sourceFileName: file.name,
@@ -487,18 +406,18 @@ export const fileService = {
       });
 
       const layerName = file.name.replace(/\.(geo)?json$/i, '').replace(/\.topojson$/i, '');
-      const crsName =
-        (data?.crs as { properties?: { name?: string } } | undefined)?.properties?.name ??
-        'EPSG:4326';
+      const declaredCrs = (data?.crs as { properties?: { name?: string } } | undefined)?.properties?.name;
+      const crsGuess = detectCrs(normalizedFeatures, declaredCrs);
 
       imported.push({
-        id: `layer-${Date.now()}-${i}`,
+        id: newLayerId(),
         name: layerName,
         visible: true,
         locked: false,
         color: LAYER_PALETTE[(existingLayerCount + i) % LAYER_PALETTE.length],
         opacity: 0.7,
-        crs: crsName,
+        crs: crsGuess.crs,
+        importWarnings: crsGuess.warning ? [crsGuess.warning] : undefined,
         features: normalizedFeatures,
         geometryType: geospatialService.inferGeometryCategory(normalizedFeatures),
         sourceFileName: file.name,
@@ -509,8 +428,14 @@ export const fileService = {
     return imported;
   },
 
-  saveProjectLocally(payload: SavedProjectPayload): void {
-    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(payload));
+  /** Returns false when the browser refuses the write (quota exceeded, private mode...). */
+  saveProjectLocally(payload: SavedProjectPayload): boolean {
+    try {
+      localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   loadProjectLocally(): SavedProjectPayload | null {
@@ -524,8 +449,9 @@ export const fileService = {
   },
 
   generateExportContent(features: GeoFeature[], options: ExportOptions): { content: string; mimeType: string; ext: string } {
-    const sourceCrs = 'EPSG:4326';
-    const targetCrs = options.crs || sourceCrs;
+    // The coordinates are expressed in the layer's own CRS, not necessarily WGS84.
+    const sourceCrs = normalizeCrs(options.sourceCrs || 'EPSG:4326');
+    const targetCrs = normalizeCrs(options.crs || sourceCrs);
     const filteredPropsFeatures = features.map((f) => {
       const nextProps: Record<string, unknown> = {};
       if (options.selectedProperties.length === 0) {
@@ -570,66 +496,16 @@ export const fileService = {
         };
       }
       case 'topojson': {
-        // Lightweight Topology construction (arcs extracted per-geometry).
-        // When topojson-server is available it produces proper shared-arc TopoJSON;
-        // this fallback still yields a valid Topology object consumable by topojson-client.
-        const arcs: number[][][] = [];
-        const geometries = filteredPropsFeatures.map((f) => {
-          const geom = f.geometry;
-          if (!geom || !geom.coordinates) {
-            return { type: 'GeometryCollection', geometries: [], properties: f.properties, id: f.id };
-          }
-          const pushArc = (line: number[][]): number => {
-            const arc = line.map(([x, y]) => [x, y]);
-            arcs.push(arc);
-            return arcs.length - 1;
-          };
-
-          if (geom.type === 'LineString') {
-            const idx = pushArc(geom.coordinates as number[][]);
-            return { type: 'LineString', arcs: [idx], properties: f.properties, id: f.id };
-          }
-          if (geom.type === 'Polygon') {
-            const rings = (geom.coordinates as number[][][]).map((r) => [pushArc(r)]);
-            return { type: 'Polygon', arcs: rings, properties: f.properties, id: f.id };
-          }
-          if (geom.type === 'MultiLineString') {
-            const lines = (geom.coordinates as number[][][]).map((l) => [pushArc(l)]);
-            return { type: 'MultiLineString', arcs: lines, properties: f.properties, id: f.id };
-          }
-          if (geom.type === 'MultiPolygon') {
-            const polys = (geom.coordinates as number[][][][]).map((poly) =>
-              poly.map((r) => [pushArc(r)])
-            );
-            return { type: 'MultiPolygon', arcs: polys, properties: f.properties, id: f.id };
-          }
-          if (geom.type === 'Point') {
-            return {
-              type: 'Point',
-              coordinates: geom.coordinates,
-              properties: f.properties,
-              id: f.id,
-            };
-          }
-          return {
-            type: geom.type,
-            coordinates: geom.coordinates,
-            properties: f.properties,
-            id: f.id,
-          };
-        });
-
-        const topology = {
-          type: 'Topology',
-          bbox: geospatialService.computeBoundingBox(features) ?? undefined,
-          objects: {
-            [options.fileName || 'layer']: {
-              type: 'GeometryCollection',
-              geometries,
-            },
+        // topojson-server builds a proper Topology: shared arcs between neighbours,
+        // a bbox computed from the exported (reprojected) coordinates and valid null geometries.
+        const objectName = options.fileName || 'layer';
+        const topology = buildTopology({
+          [objectName]: {
+            type: 'FeatureCollection',
+            features: filteredPropsFeatures,
           },
-          arcs,
-        };
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any);
         return {
           content: options.minify ? JSON.stringify(topology) : JSON.stringify(topology, null, 2),
           mimeType: 'application/json',
@@ -643,9 +519,9 @@ export const fileService = {
         const escape = (v: unknown): string => {
           if (v === null || v === undefined) return '';
           const s = String(v).replace(/"/g, '""');
-          return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s}"` : s;
+          return /[",\n\r]/.test(s) ? `"${s}"` : s;
         };
-        const header = [...cols, 'geometry_type', 'wkt'].join(',');
+        const header = [...cols, 'geometry_type', 'wkt'].map(escape).join(',');
         const lines = filteredPropsFeatures.map((f) => {
           const vals = cols.map((c) => escape(f.properties?.[c]));
           vals.push(escape(f.geometry?.type ?? 'None'));
@@ -659,7 +535,8 @@ export const fileService = {
         };
       }
       case 'svg': {
-        const bbox = geospatialService.computeBoundingBox(features) ?? [-3.8, 40.35, -3.6, 40.5];
+        const bbox =
+          geospatialService.computeBoundingBox(filteredPropsFeatures as unknown as GeoFeature[]) ?? [-3.8, 40.35, -3.6, 40.5];
         const [minX, minY, maxX, maxY] = bbox;
         const w = 800;
         const h = 600;
@@ -745,6 +622,10 @@ export const fileService = {
           ext: 'svg',
         };
       }
+      case 'png':
+      case 'jpg':
+        // Rendered from the map canvas (see services/mapCapture.ts), never from data
+        throw new Error('Los formatos de imagen se generan desde la vista del mapa.');
       case 'shapefile': {
         // Binary Shapefile (.shp/.shx/.dbf) is intentionally not implemented.
         // Use GeoJSON / TopoJSON / CSV instead. See DOCUMENTATION.md.
@@ -768,7 +649,10 @@ export const fileService = {
   },
 
   triggerDownload(content: string, filename: string, mimeType: string) {
-    const blob = new Blob([content], { type: mimeType });
+    this.triggerDownloadBlob(new Blob([content], { type: mimeType }), filename);
+  },
+
+  triggerDownloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

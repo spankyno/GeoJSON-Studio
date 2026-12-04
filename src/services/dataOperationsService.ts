@@ -438,17 +438,11 @@ export const dataOperationsService = {
       let calcFn: ((feature: GeoFeature, index: number) => PropertyValue) | null = null;
 
       if ((req.mode === 'create' || req.mode === 'update') && req.expression) {
-        // Support both `feature.properties.x` and shorthand `p.x` / bare property expressions
+        // The evaluator accepts `feature.properties.x`, `properties.x` and `p.x`.
+        // A bare property name (e.g. `population`) is wrapped for convenience.
         let expr = req.expression.trim();
-        if (!expr.includes('feature.') && !expr.includes('Math.')) {
-          // Treat as expression over properties: rewrite common patterns
-          expr = expr
-            .replace(/\bp\./g, 'feature.properties.')
-            .replace(/\bproperties\./g, 'feature.properties.');
-          // If it looks like a simple property name, wrap it
-          if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(expr)) {
-            expr = `feature.properties.${expr}`;
-          }
+        if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(expr) && !['feature', 'index', 'properties', 'p'].includes(expr)) {
+          expr = `feature.properties.${expr}`;
         }
         calcFn = safeEvaluateFieldExpression(expr);
       }

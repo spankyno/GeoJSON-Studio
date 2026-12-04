@@ -37,34 +37,6 @@ export default function App() {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
-  // Dynamic canonical and OpenGraph / Twitter absolute URL resolution
-  useEffect(() => {
-    const pageUrl = window.location.origin + window.location.pathname;
-    const ogImageUrl = `${window.location.origin}/og-image.png`;
-
-    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = pageUrl;
-
-    const setMetaContent = (selector: string, attrName: 'property' | 'name', attrVal: string, content: string) => {
-      let tag = document.querySelector<HTMLMetaElement>(selector);
-      if (!tag) {
-        tag = document.createElement('meta');
-        tag.setAttribute(attrName, attrVal);
-        document.head.appendChild(tag);
-      }
-      tag.content = content;
-    };
-
-    setMetaContent('meta[property="og:url"]', 'property', 'og:url', pageUrl);
-    setMetaContent('meta[property="og:image"]', 'property', 'og:image', ogImageUrl);
-    setMetaContent('meta[name="twitter:image"]', 'name', 'twitter:image', ogImageUrl);
-  }, []);
-
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Compass, Crosshair, Layers, ShieldCheck } from 'lucide-react';
 import { StylePanel } from './StylePanel';
-import { CRS_LABELS, normalizeCrs, reprojectGeometry, SUPPORTED_EXPORT_CRS } from '../../core/projections/crs';
-import { geospatialService } from '../../services/geospatialService';
+import { CRS_REGISTRY, CRS_LABELS, normalizeCrs, reprojectGeometry } from '../../core/projections/crs';
+import { geospatialService, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { GeoFeature } from '../../types/gis';
 
@@ -64,10 +64,11 @@ export function GeometryToolTab() {
       id: 'bbox_envelope',
       properties: {
         layer: activeLayer.name,
-        min_lon: Number(minX.toFixed(6)),
-        min_lat: Number(minY.toFixed(6)),
-        max_lon: Number(maxX.toFixed(6)),
-        max_lat: Number(maxY.toFixed(6)),
+        crs: activeLayer.crs,
+        min_x: Number(minX.toFixed(6)),
+        min_y: Number(minY.toFixed(6)),
+        max_x: Number(maxX.toFixed(6)),
+        max_y: Number(maxY.toFixed(6)),
       },
       geometry: {
         type: 'Polygon',
@@ -98,21 +99,51 @@ export function GeometryToolTab() {
     ]);
   };
 
-  const handleEnginePreviewAction = (title: string, detail: string) => {
-    startTaskWithProgress(title, () => {
-      addOperationLog({
-        category: 'data',
-        title,
-        detail,
-        status: 'success',
-        affectedRecords: activeLayer.features.length,
-      });
-      addToast({
-        type: 'info',
-        title,
-        message: `${detail} (preparado para motor Turf.js)`,
-      });
+  /** Multi* -> single-part features (pure restructuring: no coordinates change, CRS-independent). */
+  const handleExplodeMultipart = () => {
+    if (activeLayer.locked) {
+      addToast({ type: 'warning', title: 'Capa bloqueada' });
+      return;
+    }
+    let exploded = 0;
+    const out: GeoFeature[] = [];
+    activeLayer.features.forEach((f, idx) => {
+      const g = f.geometry;
+      let parts: NonNullable<GeoFeature['geometry']>[] | null = null;
+      if (g?.type === 'MultiPolygon') {
+        parts = (g.coordinates as number[][][][]).map((c) => ({ type: 'Polygon', coordinates: c }));
+      } else if (g?.type === 'MultiLineString') {
+        parts = (g.coordinates as number[][][]).map((c) => ({ type: 'LineString', coordinates: c }));
+      } else if (g?.type === 'MultiPoint') {
+        parts = (g.coordinates as number[][]).map((c) => ({ type: 'Point', coordinates: c }));
+      }
+      if (!parts || parts.length <= 1) {
+        out.push(f);
+        return;
+      }
+      exploded++;
+      const base = getFeatureKey(f, idx);
+      parts.forEach((geometry, i) =>
+        out.push({ ...f, id: `${base}_${i + 1}`, properties: { ...f.properties }, geometry })
+      );
     });
+    if (exploded === 0) {
+      addToast({ type: 'info', title: 'Sin geometrías multipart', message: 'Todas las geometrías ya son simples.' });
+      return;
+    }
+    replaceActiveLayerFeatures(
+      out,
+      'Separar multipart',
+      `${exploded} registros multipart → ${out.length - activeLayer.features.length + exploded} partes.`
+    );
+    addOperationLog({
+      category: 'data',
+      title: 'Separar multipart',
+      detail: `${exploded} registros separados; la capa pasa de ${activeLayer.features.length} a ${out.length} registros.`,
+      status: 'success',
+      affectedRecords: exploded,
+    });
+    addToast({ type: 'success', title: 'Multipart separado', message: `${out.length} registros en la capa.` });
   };
 
   return (
@@ -177,15 +208,11 @@ export function GeometryToolTab() {
         </div>
         <button
           type="button"
-          onClick={() =>
-            handleEnginePreviewAction(
-              'Cálculo de Buffer',
-              `Buffer de ${bufferRadius}m configurado sobre ${activeLayer.features.length} elementos.`
-            )
-          }
-          className="w-full py-1.5 rounded-md bg-zinc-200/80 dark:bg-white/[0.08] hover:bg-zinc-300 dark:hover:bg-white/[0.12] text-zinc-900 dark:text-zinc-100 font-medium transition-colors"
+          disabled
+          title="Requiere un motor geométrico (pendiente en la hoja de ruta)"
+          className="w-full py-1.5 rounded-md bg-zinc-200/60 dark:bg-white/[0.05] text-zinc-400 dark:text-zinc-500 font-medium cursor-not-allowed"
         >
-          Generar zona Buffer
+          Generar zona Buffer · próximamente
         </button>
       </section>
 
@@ -206,11 +233,11 @@ export function GeometryToolTab() {
           onChange={(e) => setTargetCrs(e.target.value)}
           className="w-full px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-zinc-800 dark:text-zinc-200 text-xs outline-none"
         >
-          <option value="EPSG:4326">EPSG:4326 — WGS 84 (Geográficas)</option>
-          <option value="EPSG:3857">EPSG:3857 — Web Mercator</option>
-          <option value="EPSG:25829">EPSG:25829 — ETRS89 / UTM 29N</option>
-          <option value="EPSG:25830">EPSG:25830 — ETRS89 / UTM 30N</option>
-          <option value="EPSG:25831">EPSG:25831 — ETRS89 / UTM 31N</option>
+          {CRS_REGISTRY.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.code} — {c.label}
+            </option>
+          ))}
         </select>
         <button
           type="button"
@@ -255,6 +282,29 @@ export function GeometryToolTab() {
         >
           Reproyectar capa
         </button>
+        <button
+          type="button"
+          title="Solo cambia la etiqueta del CRS, sin tocar las coordenadas. Úsalo cuando el CRS asignado al importar es incorrecto."
+          onClick={() => {
+            const to = normalizeCrs(targetCrs);
+            if (normalizeCrs(activeLayer.crs) === to) {
+              addToast({ type: 'info', title: 'Misma CRS' });
+              return;
+            }
+            updateLayerCrs(activeLayer.id, to);
+            triggerFitBounds('active');
+            addOperationLog({
+              category: 'layer',
+              title: 'CRS redefinido',
+              detail: `${activeLayer.crs} → ${to} (sin transformar coordenadas)`,
+              status: 'success',
+            });
+            addToast({ type: 'success', title: 'CRS definido', message: `${CRS_LABELS[to] ?? to}. Las coordenadas no se han modificado.` });
+          }}
+          className="w-full py-1.5 rounded-md border border-dashed border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+        >
+          Definir CRS (sin transformar)
+        </button>
       </section>
 
       {/* Topology validation */}
@@ -268,27 +318,18 @@ export function GeometryToolTab() {
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
-            onClick={() =>
-              handleEnginePreviewAction(
-                'Explosión Multipart → Singlepart',
-                `Conversión preparada para ${activeLayer.features.length} elementos.`
-              )
-            }
+            onClick={handleExplodeMultipart}
             className="py-1.5 px-2 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/[0.07] text-[11px] font-medium"
           >
             Separar Multipart
           </button>
           <button
             type="button"
-            onClick={() =>
-              handleEnginePreviewAction(
-                'Disolver geometrías',
-                `Unión topológica preparada sobre "${activeLayer.name}".`
-              )
-            }
-            className="py-1.5 px-2 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/[0.07] text-[11px] font-medium"
+            disabled
+            title="Requiere un motor geométrico (pendiente en la hoja de ruta)"
+            className="py-1.5 px-2 rounded-md border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 cursor-not-allowed"
           >
-            Disolver / Unir
+            Disolver · próximamente
           </button>
         </div>
       </section>

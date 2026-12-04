@@ -25,7 +25,14 @@ function getWorker(): Worker | null {
       else p.reject(new Error(error || 'Worker error'));
     };
     worker.onerror = () => {
+      // Fail every in-flight job right away (instead of waiting for the 60 s timeout)
+      // so callers can fall back to the main-thread implementation.
+      worker?.terminate();
       worker = null;
+      for (const [id, p] of pending) {
+        p.reject(new Error('Worker crashed'));
+        pending.delete(id);
+      }
     };
     return worker;
   } catch {
@@ -70,11 +77,12 @@ export function yieldToMain(): Promise<void> {
 
 export async function simplifyInWorker(
   features: GeoFeature[],
-  config: SimplificationConfig
+  config: SimplificationConfig,
+  crs = 'EPSG:4326'
 ): Promise<{ simplifiedFeatures: GeoFeature[]; metrics: SimplificationMetrics }> {
   try {
     if (features.length < 50) {
-      return geospatialService.previewSimplification(features, config);
+      return geospatialService.previewSimplification(features, config, crs);
     }
     return await callWorker({
       type: 'simplify',
@@ -84,64 +92,46 @@ export async function simplifyInWorker(
         tolerance: config.tolerance,
         preserveTopology: config.preserveTopology,
         preserveBorders: config.preserveBorders,
+        previewActive: config.previewActive,
       },
+      crs,
     });
   } catch {
-    return geospatialService.previewSimplification(features, config);
+    return geospatialService.previewSimplification(features, config, crs);
   }
 }
 
 /**
- * Cleaning: large layers process in chunks with yields (worker passthrough is limited).
- * Falls back to synchronous applyCleaning for small layers.
+ * Cleaning: large layers run in the worker; small ones (or a failing worker) run on the main thread.
  */
 export async function cleanAsync(
   features: GeoFeature[],
   operationId: CleaningOperationId,
   params: CleaningParams,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  crs = 'EPSG:4326'
 ): Promise<GeoFeature[]> {
   if (features.length < 200) {
-    return geospatialService.applyCleaning(features, operationId, params);
+    return geospatialService.applyCleaning(features, operationId, params, crs);
   }
-  // Chunked path: applyCleaning is holistic for some ops; for remove-* we can filter in chunks
-  if (
-    operationId === 'remove-empty' ||
-    operationId === 'remove-duplicates' ||
-    operationId === 'remove-slivers'
-  ) {
-    const preview = geospatialService.previewCleaning(features, operationId, params);
-    const drop = new Set(preview.affectedFeatureIds);
-    const out: GeoFeature[] = [];
-    const chunk = 500;
-    for (let i = 0; i < features.length; i += chunk) {
-      const slice = features.slice(i, i + chunk);
-      for (let j = 0; j < slice.length; j++) {
-        const f = slice[j];
-        const key =
-          f.id !== undefined && f.id !== null
-            ? String(f.id)
-            : f.properties?.id !== undefined && f.properties?.id !== null
-              ? String(f.properties.id)
-              : `idx-${i + j}`;
-        // getFeatureKey equivalent used in preview — also try index-based if needed
-        if (!drop.has(key) && !drop.has(`idx-${i + j}`)) {
-          // Also check keys as produced by getFeatureKey - preview uses getFeatureKey
-          out.push(f);
-        }
-      }
-      // Fix: properly use same key as geospatialService — refilter via full apply for correctness
-      onProgress?.(Math.min(99, Math.round(((i + chunk) / features.length) * 100)));
-      await yieldToMain();
-    }
-    // Correctness: use service result (chunking above may key-mismatch)
-    return geospatialService.applyCleaning(features, operationId, params);
+  onProgress?.(10);
+  try {
+    const res = await callWorker<{ features: GeoFeature[] }>({
+      type: 'clean',
+      features,
+      operationId,
+      params,
+      crs,
+    });
+    onProgress?.(100);
+    return res.features;
+  } catch {
+    // Worker unavailable or failed: same code on the main thread
+    await yieldToMain();
+    const result = geospatialService.applyCleaning(features, operationId, params, crs);
+    onProgress?.(100);
+    return result;
   }
-  onProgress?.(50);
-  await yieldToMain();
-  const result = geospatialService.applyCleaning(features, operationId, params);
-  onProgress?.(100);
-  return result;
 }
 
 /**

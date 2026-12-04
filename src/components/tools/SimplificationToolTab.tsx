@@ -52,14 +52,14 @@ export function SimplificationToolTab() {
 
     const run = async () => {
       try {
-        const result = await simplifyInWorker(activeLayer.features, debouncedConfig);
+        const result = await simplifyInWorker(activeLayer.features, debouncedConfig, activeLayer.crs);
         if (!cancelled && gen === genRef.current) {
           setPreviewResult(result);
         }
       } catch {
         if (!cancelled && gen === genRef.current) {
           setPreviewResult(
-            geospatialService.previewSimplification(activeLayer.features, debouncedConfig)
+            geospatialService.previewSimplification(activeLayer.features, debouncedConfig, activeLayer.crs)
           );
         }
       } finally {
@@ -85,11 +85,11 @@ export function SimplificationToolTab() {
 
     startTaskWithProgress(`Simplificando "${activeLayer.name}"`, () => {
       void (async () => {
-        const result = await simplifyInWorker(activeLayer.features, simplificationConfig);
+        const result = await simplifyInWorker(activeLayer.features, simplificationConfig, activeLayer.crs);
         replaceActiveLayerFeatures(
           result.simplifiedFeatures,
           `Simplificación (${simplificationConfig.algorithm})`,
-          `Tolerancia ${simplificationConfig.tolerance.toFixed(4)}° · -${result.metrics.removedVerticesPercent}% vértices.`
+          `Tolerancia ${simplificationConfig.tolerance} m · -${result.metrics.removedVerticesPercent}% vértices.`
         );
         setSimplificationConfig({ previewActive: false });
         addOperationLog({
@@ -168,17 +168,17 @@ export function SimplificationToolTab() {
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
           <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
-            Tolerancia (grados)
+            Tolerancia (metros)
           </label>
           <input
             type="number"
             min={0}
-            max={0.05}
-            step={0.0005}
+            max={10000}
+            step={5}
             value={simplificationConfig.tolerance}
             onChange={(e) =>
               setSimplificationConfig({
-                tolerance: Math.max(0, Math.min(0.05, Number(e.target.value) || 0)),
+                tolerance: Math.max(0, Math.min(10000, Number(e.target.value) || 0)),
               })
             }
             className="w-20 px-2 py-0.5 text-right font-mono tabular-nums text-[11px] rounded border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-zinc-900 dark:text-zinc-100 outline-none"
@@ -188,15 +188,15 @@ export function SimplificationToolTab() {
         <input
           type="range"
           min={0}
-          max={0.025}
-          step={0.0005}
+          max={2000}
+          step={5}
           value={simplificationConfig.tolerance}
           onChange={(e) => setSimplificationConfig({ tolerance: Number(e.target.value) })}
           className="w-full gis-slider bg-zinc-300 dark:bg-zinc-700"
         />
         <div className="flex justify-between text-[10px] text-zinc-400 font-mono">
-          <span>0.0000° (Original)</span>
-          <span>0.0250° (Agresivo)</span>
+          <span>0 m (Original)</span>
+          <span>2000 m (Agresivo)</span>
         </div>
       </div>
 

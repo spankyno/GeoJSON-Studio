@@ -392,6 +392,26 @@ type AstNode =
   | { type: 'binary'; op: string; left: AstNode; right: AstNode }
   | { type: 'ternary'; test: AstNode; consequent: AstNode; alternate: AstNode };
 
+const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Read a property without ever reaching the prototype chain:
+ * only own properties are visible and Function/Object internals are blocked.
+ * Math is exposed read-only because its functions are gated separately in `call`.
+ */
+function safeGet(obj: Record<string, unknown>, key: string): PropertyValue {
+  if (BLOCKED_KEYS.has(key)) {
+    throw new Error(`Acceso a "${key}" no permitido`);
+  }
+  if (obj === (Math as unknown) && ALLOWED_MATH.has(key)) {
+    return (Math as unknown as Record<string, PropertyValue>)[key];
+  }
+  if (!Object.prototype.hasOwnProperty.call(obj, key)) return null;
+  const value = obj[key];
+  if (typeof value === 'function') return null;
+  return (value ?? null) as PropertyValue;
+}
+
 function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyValue {
   switch (node.type) {
     case 'literal':
@@ -400,7 +420,13 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
       if (node.name === 'feature') return feature as unknown as PropertyValue;
       if (node.name === 'index') return index;
       if (node.name === 'Math') return Math as unknown as PropertyValue;
-      throw new Error(`Identificador no permitido: ${node.name}. Usa feature, index o Math.`);
+      // Shorthand: `properties.x` / `p.x` are equivalent to `feature.properties.x`
+      if (node.name === 'properties' || node.name === 'p') {
+        return (feature.properties ?? {}) as unknown as PropertyValue;
+      }
+      throw new Error(
+        `Identificador no permitido: ${node.name}. Usa feature, properties, index o Math.`
+      );
     }
     case 'member': {
       const obj = evaluate(node.object, feature, index);
@@ -412,14 +438,14 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
         }
         throw new Error(`No se puede acceder a propiedad "${node.property}" en valor primitivo`);
       }
-      return (obj as Record<string, PropertyValue>)[node.property] ?? null;
+      return safeGet(obj as Record<string, unknown>, node.property);
     }
     case 'computed': {
       const obj = evaluate(node.object, feature, index);
       const prop = evaluate(node.property, feature, index);
       if (obj === null || obj === undefined) return null;
       if (typeof obj !== 'object') throw new Error('Acceso indexado inválido');
-      return (obj as any)[String(prop)] ?? null;
+      return safeGet(obj as Record<string, unknown>, String(prop));
     }
     case 'call': {
       if (node.callee.type !== 'member') throw new Error('Llamada no permitida');
@@ -542,6 +568,9 @@ export function safeEvaluateFilter(
   expression: string
 ): { matchingIds: string[]; error?: string } {
   try {
+    if (!expression.trim()) {
+      return { matchingIds: [], error: 'Escribe una expresión de filtro.' };
+    }
     const fn = compileExpression(expression);
     const matchingIds: string[] = [];
     for (let i = 0; i < features.length; i++) {

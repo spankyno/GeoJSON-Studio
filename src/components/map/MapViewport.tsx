@@ -18,10 +18,13 @@ import { fileService } from '../../services/fileService';
 import { MapLegend } from './MapLegend';
 import { FeatureSpatialIndex } from '../../core/spatial/featureIndex';
 import { resolveFeatureColor } from '../../core/style/classifier';
-import { normalizeCrs, toWgs84 } from '../../core/projections/crs';
+import { fromWgs84, normalizeCrs, toWgs84 } from '../../core/projections/crs';
 import { geospatialService, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { BasemapStyle, GeoFeature, MapTool, Position } from '../../types/gis';
+import { BASEMAPS, getBasemap } from '../../core/basemaps';
+import { registerMapCapture, MapCaptureOptions } from '../../services/mapCapture';
+import { VectorBasemap, vectorBasemapHandle } from './VectorBasemap';
 
 // Web Mercator helpers (tileSize = 256)
 const TILE_SIZE = 256;
@@ -47,6 +50,37 @@ function xToLon(x: number, zoom: number): number {
 function yToLat(y: number, zoom: number): number {
   const n = Math.PI - (2 * Math.PI * y) / (TILE_SIZE * Math.pow(2, zoom));
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+}
+
+/** Tiles covering the viewport (shared by the painter and by the image export). */
+function tileRange(
+  mapZoom: number,
+  mapCenter: [number, number],
+  size: { width: number; height: number }
+) {
+  const z = Math.max(1, Math.min(17, Math.round(mapZoom)));
+  const scale = Math.pow(2, mapZoom - z);
+  const cxWorld = lonToX(mapCenter[0], mapZoom);
+  const cyWorld = latToY(mapCenter[1], mapZoom);
+  const topLeftX = cxWorld - size.width / 2;
+  const topLeftY = cyWorld - size.height / 2;
+  const tileScreenSize = TILE_SIZE * scale;
+  return {
+    z,
+    topLeftX,
+    topLeftY,
+    tileScreenSize,
+    maxTile: Math.pow(2, z),
+    startCol: Math.floor(topLeftX / tileScreenSize),
+    endCol: Math.floor((topLeftX + size.width) / tileScreenSize),
+    startRow: Math.floor(topLeftY / tileScreenSize),
+    endRow: Math.floor((topLeftY + size.height) / tileScreenSize),
+  };
+}
+
+/** WGS84 lon/lat -> coordinates of a layer CRS (identity for EPSG:4326). */
+function fromLayerPoint(p: [number, number] | Position, crs: string): Position {
+  return fromWgs84(p[0], p[1], crs);
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -121,13 +155,13 @@ export function MapViewport() {
 
   const spatialIndex = useMemo(() => {
     if (!activeLayer) return null;
-    return new FeatureSpatialIndex(activeLayer.features, 0.02);
+    return new FeatureSpatialIndex(activeLayer.features);
   }, [activeLayer]);
 
   // Compute simplification preview features when active
   const simplificationPreviewData = useMemo(() => {
     if (!simplificationConfig.previewActive || !activeLayer) return null;
-    return geospatialService.previewSimplification(activeLayer.features, simplificationConfig);
+    return geospatialService.previewSimplification(activeLayer.features, simplificationConfig, activeLayer.crs);
   }, [activeLayer, simplificationConfig]);
 
   // Inspected feature object
@@ -274,6 +308,125 @@ export function MapViewport() {
     return { widthPx, label };
   }, [mapCenter, mapZoom]);
 
+  // --- Image export: the wizard asks the map to render its current view -----------------------
+  const captureImplRef = useRef<(o: MapCaptureOptions) => Promise<Blob>>(async () => {
+    throw new Error('Mapa no disponible');
+  });
+
+  captureImplRef.current = async (opts) => {
+    const canvas = canvasRef.current;
+    if (!canvas) throw new Error('El mapa no está disponible.');
+    const bm = getBasemap(basemap);
+    const useBasemap = showBasemap && bm.id !== 'none';
+    const nextFrame = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
+    const sleep = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
+
+    // Let any pending view change (e.g. "fit to layer") reach the canvas
+    await nextFrame();
+    await nextFrame();
+
+    // Wait for the raster tiles of the current view (up to 8 s) so the image has no holes
+    if (useBasemap && bm.kind === 'raster') {
+      const { z, startCol, endCol, startRow, endRow, maxTile } = tileRange(mapZoom, mapCenter, size);
+      const pending = () => {
+        for (let col = startCol; col <= endCol; col++) {
+          for (let row = startRow; row <= endRow; row++) {
+            if (row < 0 || row >= maxTile) continue;
+            const key = `${bm.id}/${z}/${((col % maxTile) + maxTile) % maxTile}/${row}`;
+            const c = tileCacheRef.current.get(key);
+            if (!c || (c !== 'error' && !c.complete)) return true;
+          }
+        }
+        return false;
+      };
+      const t0 = Date.now();
+      while (pending() && Date.now() - t0 < 8000) await sleep(100);
+      await nextFrame();
+      await nextFrame();
+    }
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const dpr = W / size.width;
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    const ctx = out.getContext('2d');
+    if (!ctx) throw new Error('No se pudo crear el lienzo de exportación.');
+
+    ctx.fillStyle = (useBasemap ? bm.background : undefined) ?? (theme === 'dark' ? '#101216' : '#f4f4f5');
+    ctx.fillRect(0, 0, W, H);
+
+    if (useBasemap && bm.kind === 'vector') {
+      const map = vectorBasemapHandle.map;
+      if (!map) throw new Error('El mapa vectorial aún no se ha cargado.');
+      await new Promise<void>((res) => {
+        const timer = setTimeout(res, 8000);
+        const done = () => {
+          clearTimeout(timer);
+          res();
+        };
+        if (map.loaded() && map.areTilesLoaded()) done();
+        else map.once('idle', done);
+        map.triggerRepaint();
+      });
+      ctx.drawImage(map.getCanvas(), 0, 0, W, H);
+    }
+
+    ctx.drawImage(canvas, 0, 0);
+
+    if (opts.decorations) {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.font = '11px "Inter", system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      // Scale bar (bottom-left)
+      const barW = scaleBar.widthPx;
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.fillRect(10, size.height - 34, barW + 24 + ctx.measureText(scaleBar.label).width, 24);
+      ctx.strokeStyle = '#18181b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(18, size.height - 17);
+      ctx.lineTo(18, size.height - 14);
+      ctx.lineTo(18 + barW, size.height - 14);
+      ctx.lineTo(18 + barW, size.height - 17);
+      ctx.stroke();
+      ctx.fillStyle = '#18181b';
+      ctx.fillText(scaleBar.label, 18 + barW + 6, size.height - 22);
+      // Attribution (bottom-right)
+      if (useBasemap && bm.attribution) {
+        ctx.font = '10px "Inter", system-ui, sans-serif';
+        const w = ctx.measureText(bm.attribution).width + 12;
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.fillRect(size.width - w - 6, size.height - 22, w, 16);
+        ctx.fillStyle = '#3f3f46';
+        ctx.fillText(bm.attribution, size.width - w, size.height - 14);
+      }
+      ctx.restore();
+    }
+
+    const mime = opts.format === 'png' ? 'image/png' : 'image/jpeg';
+    try {
+      return await new Promise<Blob>((resolve, reject) => {
+        out.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('No se pudo codificar la imagen.'))),
+          mime,
+          opts.quality
+        );
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'SecurityError') {
+        throw new Error(
+          'El navegador bloqueó la exportación: el proveedor de teselas no permite copiar su imagen (CORS). Prueba con otro mapa base.'
+        );
+      }
+      throw err;
+    }
+  };
+
+  useEffect(() => registerMapCapture((o) => captureImplRef.current(o)), []);
+
   // Draw Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -285,63 +438,53 @@ export function MapViewport() {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 1. Background fill
-    const isLight =
-      basemap === 'light-vector' ||
-      basemap === 'osm-tiles' ||
-      (basemap === 'none' && theme === 'light');
+    // 1. Background
+    const bm = getBasemap(basemap);
+    const isLight = bm.id === 'none' ? theme === 'light' : bm.light;
+    const useBasemap = showBasemap && bm.id !== 'none';
 
-    if (!showBasemap || basemap === 'none') {
-      ctx.fillStyle = theme === 'dark' ? '#101216' : '#f4f4f5';
-    } else if (basemap === 'light-vector' || basemap === 'osm-tiles') {
-      ctx.fillStyle = '#eef2f6';
-    } else if (basemap === 'topo-grid') {
-      ctx.fillStyle = '#0d1520';
+    if (useBasemap && bm.kind === 'vector') {
+      // The MapLibre map lives under this canvas: leave it transparent
+      ctx.clearRect(0, 0, size.width, size.height);
     } else {
-      ctx.fillStyle = '#11141b';
+      ctx.fillStyle = useBasemap
+        ? (bm.background ?? '#11141b')
+        : theme === 'dark'
+          ? '#101216'
+          : '#f4f4f5';
+      ctx.fillRect(0, 0, size.width, size.height);
     }
-    ctx.fillRect(0, 0, size.width, size.height);
 
-    // 2. OSM Tile layer (if selected & basemap visible)
-    if (showBasemap && basemap === 'osm-tiles') {
-      const z = Math.max(1, Math.min(17, Math.round(mapZoom)));
-      const scale = Math.pow(2, mapZoom - z);
-      const cxWorld = lonToX(mapCenter[0], mapZoom);
-      const cyWorld = latToY(mapCenter[1], mapZoom);
-      const topLeftX = cxWorld - size.width / 2;
-      const topLeftY = cyWorld - size.height / 2;
-      const tileScreenSize = TILE_SIZE * scale;
-
-      const startCol = Math.floor(topLeftX / tileScreenSize);
-      const endCol = Math.floor((topLeftX + size.width) / tileScreenSize);
-      const startRow = Math.floor(topLeftY / tileScreenSize);
-      const endRow = Math.floor((topLeftY + size.height) / tileScreenSize);
-      const maxTile = Math.pow(2, z);
+    // 2. Raster tile layer (OpenStreetMap, Geoapify...)
+    if (useBasemap && bm.kind === 'raster' && bm.tileUrl) {
+      const range = tileRange(mapZoom, mapCenter, size);
+      const { z, startCol, endCol, startRow, endRow, maxTile, tileScreenSize, topLeftX, topLeftY } = range;
 
       for (let col = startCol; col <= endCol; col++) {
         for (let row = startRow; row <= endRow; row++) {
           if (row < 0 || row >= maxTile) continue;
           const normCol = ((col % maxTile) + maxTile) % maxTile;
-          const key = `${z}/${normCol}/${row}`;
+          const key = `${bm.id}/${z}/${normCol}/${row}`;
           const cached = tileCacheRef.current.get(key);
           const dx = col * tileScreenSize - topLeftX;
           const dy = row * tileScreenSize - topLeftY;
 
           if (cached && cached !== 'error' && cached.complete) {
-            ctx.globalAlpha = 0.88;
+            ctx.globalAlpha = bm.tileAlpha ?? 1;
             ctx.drawImage(cached, dx, dy, tileScreenSize + 0.5, tileScreenSize + 0.5);
             ctx.globalAlpha = 1;
           } else if (!cached) {
             const img = new Image();
-            img.crossOrigin = 'anonymous';
+            img.crossOrigin = 'anonymous'; // required to export the map as an image
             img.onload = () => {
               tileCacheRef.current.set(key, img);
               setTileRenderTick((t) => t + 1);
             };
             img.onerror = () => {
               tileCacheRef.current.set(key, 'error');
+              setTileRenderTick((t) => t + 1);
             };
-            img.src = `https://tile.openstreetmap.org/${key}.png`;
+            img.src = bm.tileUrl(z, normCol, row);
             tileCacheRef.current.set(key, img);
           }
         }
@@ -349,7 +492,7 @@ export function MapViewport() {
     }
 
     // 3. Vector Graticule / Coordinate Grid (when basemap visible and not none)
-    if (showBasemap && basemap !== 'none') {
+    if (useBasemap && bm.kind !== 'vector') {
       const [minLon, maxLat] = screenToLonLat(0, 0);
       const [maxLon, minLat] = screenToLonLat(size.width, size.height);
       const span = Math.max(0.001, maxLon - minLon);
@@ -711,14 +854,16 @@ export function MapViewport() {
 
     if (activeTool === 'identify' && !wasMoved && e.button === 0) {
       if (!activeLayer || !activeLayer.visible) return;
-      const [lon, lat] = screenToLonLat(sx, sy);
-      const [lonTol] = screenToLonLat(sx + 8, sy);
-      const tolDeg = Math.abs(lonTol - lon) || 0.0001;
+      // Screen -> WGS84 -> layer CRS: hit-testing runs in the layer's own coordinates
+      const layerCrs = activeLayer.crs;
+      const [lon, lat] = fromLayerPoint(screenToLonLat(sx, sy), layerCrs);
+      const [lonTol, latTol] = fromLayerPoint(screenToLonLat(sx + 8, sy), layerCrs);
+      const tolDeg = Math.hypot(lonTol - lon, latTol - lat) || 1e-6; // 8 px, in layer units
 
       // Spatial index narrows candidates; precise hit-test only on those
       let hitKey: string | null = null;
       const candidates = spatialIndex
-        ? spatialIndex.searchPoint(lon, lat, Math.max(tolDeg * 2, 0.0005))
+        ? spatialIndex.searchPoint(lon, lat, tolDeg * 2)
         : activeLayer.features.map((_, i) => ({ id: getFeatureKey(activeLayer.features[i], i), index: i }));
       // Topmost first
       const ordered = [...candidates].sort((a, b) => b.index - a.index);
@@ -745,13 +890,21 @@ export function MapViewport() {
       const maxY = Math.max(rectBox.y1, rectBox.y2);
 
       if (Math.abs(maxX - minX) > 4 && Math.abs(maxY - minY) > 4 && activeLayer) {
-        const [minLon, maxLat] = screenToLonLat(minX, minY);
-        const [maxLon, minLat] = screenToLonLat(maxX, maxY);
+        // The screen rectangle becomes a quadrilateral in the layer CRS (it is no longer
+        // axis-aligned in UTM/LAEA), so it is tested as a polygon.
+        const ring: Position[] = [
+          [minX, minY],
+          [maxX, minY],
+          [maxX, maxY],
+          [minX, maxY],
+        ].map(([px, py]) => fromLayerPoint(screenToLonLat(px, py), activeLayer.crs));
+        const xs = ring.map((p) => p[0]);
+        const ys = ring.map((p) => p[1]);
         const bbox: [number, number, number, number] = [
-          Math.min(minLon, maxLon),
-          Math.min(minLat, maxLat),
-          Math.max(minLon, maxLon),
-          Math.max(minLat, maxLat),
+          Math.min(...xs),
+          Math.min(...ys),
+          Math.max(...xs),
+          Math.max(...ys),
         ];
         const candidates = spatialIndex
           ? spatialIndex.search(bbox)
@@ -759,7 +912,7 @@ export function MapViewport() {
         const matched = candidates
           .filter((c) => {
             const f = activeLayer.features[c.index];
-            return f && geospatialService.intersectsBBox(f, bbox);
+            return f && geospatialService.intersectsPolygon(f, ring);
           })
           .map((c) => c.id);
         setSelectedFeatureIds(matched);
@@ -770,7 +923,7 @@ export function MapViewport() {
 
   const finishPolygonSelection = (pts: Array<[number, number]>) => {
     if (pts.length >= 3 && activeLayer) {
-      const ring: Position[] = pts.map(([px, py]) => screenToLonLat(px, py));
+      const ring: Position[] = pts.map(([px, py]) => fromLayerPoint(screenToLonLat(px, py), activeLayer.crs));
       const matched = activeLayer.features
         .map((f, i) => ({ f, key: getFeatureKey(f, i) }))
         .filter(({ f }) => geospatialService.intersectsPolygon(f, ring))
@@ -815,13 +968,8 @@ export function MapViewport() {
     { id: 'polygon', label: 'Selección por polígono (P)', icon: <Pentagon className="w-4 h-4" /> },
   ];
 
-  const basemapOptions: Array<{ id: BasemapStyle; label: string }> = [
-    { id: 'dark-vector', label: 'Vector Grafito Oscuro' },
-    { id: 'light-vector', label: 'Cartográfico Claro' },
-    { id: 'topo-grid', label: 'Retícula Topográfica' },
-    { id: 'osm-tiles', label: 'OpenStreetMap (Online)' },
-    { id: 'none', label: 'Sin mapa base' },
-  ];
+  const basemapOptions = BASEMAPS;
+  const activeBasemap = getBasemap(basemap);
 
   return (
     <div
@@ -834,6 +982,15 @@ export function MapViewport() {
       onDrop={handleDrop}
       className="relative flex-1 w-full h-full overflow-hidden bg-zinc-100 dark:bg-[#101216] select-none"
     >
+      {showBasemap && activeBasemap.kind === 'vector' && activeBasemap.styleUrl && (
+        <VectorBasemap
+          key={activeBasemap.id}
+          styleUrl={activeBasemap.styleUrl}
+          center={mapCenter}
+          zoom={mapZoom}
+          onError={(m) => addToast({ type: 'warning', title: 'Mapa base', message: m })}
+        />
+      )}
       <MapLegend />
       <canvas
         ref={canvasRef}
@@ -944,17 +1101,19 @@ export function MapViewport() {
           </button>
 
           {basemapMenuOpen && (
-            <div className="absolute right-0 mt-1.5 w-52 py-1 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#1c2029] shadow-xl text-xs z-30">
+            <div className="absolute right-0 mt-1.5 w-64 py-1 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#1c2029] shadow-xl text-xs z-30">
               {basemapOptions.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
+                  disabled={!!opt.unavailableReason}
+                  title={opt.unavailableReason}
                   onClick={() => {
                     setBasemap(opt.id);
                     if (opt.id !== 'none' && !showBasemap) setShowBasemap(true);
                     setBasemapMenuOpen(false);
                   }}
-                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-zinc-100 dark:hover:bg-white/[0.06] ${
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed ${
                     basemap === opt.id
                       ? 'text-sky-600 dark:text-sky-400 font-medium'
                       : 'text-zinc-700 dark:text-zinc-200'
@@ -1029,6 +1188,18 @@ export function MapViewport() {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Basemap attribution is mandatory for OSM / Geoapify / OpenMapTiles */}
+      {showBasemap && activeBasemap.attribution && (
+        <a
+          href={activeBasemap.attributionUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute bottom-9 left-3 max-w-[70%] px-1.5 py-0.5 rounded bg-white/85 dark:bg-[#171a21]/85 text-[10px] text-zinc-600 dark:text-zinc-300 hover:underline"
+        >
+          {activeBasemap.attribution}
+        </a>
       )}
 
       {/* Bottom-Left: Graphic Scale Bar */}

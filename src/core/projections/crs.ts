@@ -1,144 +1,99 @@
 /**
- * Lightweight CRS transforms for browser use.
- * Built-in: EPSG:4326 <-> EPSG:3857 and approx UTM/ETRS89 zones 29–31 (WGS84 ellipsoid).
+ * CRS registry and transforms (proj4).
+ *
+ * Every supported CRS is declared once in CRS_REGISTRY. To add one, add an entry:
+ * nothing else in the app needs to change (selectors, export, reprojection and the
+ * metric frame used by the tools are all derived from the registry).
  */
+import proj4 from 'proj4';
 
-const WEB_MERCATOR_MAX = 20037508.34;
+export type CrsKind = 'geographic' | 'projected';
 
-export function lonLatToWebMercator(lon: number, lat: number): [number, number] {
-  const x = (lon * WEB_MERCATOR_MAX) / 180;
-  let y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / (Math.PI / 180);
-  y = (y * WEB_MERCATOR_MAX) / 180;
-  return [x, y];
+export interface CrsDefinition {
+  code: string; // 'EPSG:25830'
+  label: string;
+  kind: CrsKind;
+  /** Linear unit of the axes ('degree' for geographic CRS). */
+  unit: 'degree' | 'metre';
+  proj4: string;
+  /** Rough area of use, used only to guess the CRS of files that do not declare it. */
+  note?: string;
 }
 
-export function webMercatorToLonLat(x: number, y: number): [number, number] {
-  const lon = (x / WEB_MERCATOR_MAX) * 180;
-  let lat = (y / WEB_MERCATOR_MAX) * 180;
-  lat = (180 / Math.PI) * (2 * Math.atan(Math.exp((lat * Math.PI) / 180)) - Math.PI / 2);
-  return [lon, lat];
-}
+const ETRS = '+ellps=GRS80 +towgs84=0,0,0,0,0,0,0';
 
+export const CRS_REGISTRY: readonly CrsDefinition[] = [
+  { code: 'EPSG:4326', label: 'WGS 84 (geográficas)', kind: 'geographic', unit: 'degree', proj4: '+proj=longlat +datum=WGS84 +no_defs' },
+  { code: 'EPSG:4258', label: 'ETRS89 (geográficas)', kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
+  { code: 'EPSG:4081', label: 'REGCAN95 (geográficas, Canarias)', kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
+  { code: 'EPSG:3857', label: 'Web Mercator', kind: 'projected', unit: 'metre', proj4: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs' },
+  { code: 'EPSG:25829', label: 'ETRS89 / UTM 29N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=29 ${ETRS} +units=m +no_defs` },
+  { code: 'EPSG:25830', label: 'ETRS89 / UTM 30N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs` },
+  { code: 'EPSG:25831', label: 'ETRS89 / UTM 31N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=31 ${ETRS} +units=m +no_defs` },
+  // EPSG:3042 is UTM 30N with authority axis order N,E. GIS files and GeoJSON use X=easting, Y=northing,
+  // so it is handled like 25830 (same numbers).
+  { code: 'EPSG:3042', label: 'ETRS89 / UTM 30N (N-E)', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs` },
+  { code: 'EPSG:4082', label: 'REGCAN95 / UTM 27N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=27 ${ETRS} +units=m +no_defs` },
+  { code: 'EPSG:4083', label: 'REGCAN95 / UTM 28N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=28 ${ETRS} +units=m +no_defs` },
+  { code: 'EPSG:32628', label: 'WGS 84 / UTM 28N', kind: 'projected', unit: 'metre', proj4: '+proj=utm +zone=28 +datum=WGS84 +units=m +no_defs' },
+  { code: 'EPSG:3035', label: 'ETRS89-LAEA Europa', kind: 'projected', unit: 'metre', proj4: `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${ETRS} +units=m +no_defs` },
+];
+
+const BY_CODE = new Map(CRS_REGISTRY.map((c) => [c.code, c]));
+for (const c of CRS_REGISTRY) proj4.defs(c.code, c.proj4);
+
+export const SUPPORTED_EXPORT_CRS: readonly string[] = CRS_REGISTRY.map((c) => c.code);
+
+export const CRS_LABELS: Record<string, string> = Object.fromEntries(
+  CRS_REGISTRY.map((c) => [c.code, c.label])
+);
+
+/** Normalise any CRS spelling (EPSG:25830, urn:ogc:def:crs:EPSG::25830, CRS84, WGS84, 900913...) to 'EPSG:n'. */
 export function normalizeCrs(crs: string): string {
-  const u = crs.toUpperCase().replace(/\s/g, '');
-  if (u.includes('4326') || u.includes('WGS84') || u.includes('CRS84')) return 'EPSG:4326';
-  if (u.includes('3857') || u.includes('900913') || u.includes('WEBMERCATOR')) return 'EPSG:3857';
-  if (u.includes('25830') || u.includes('UTM30')) return 'EPSG:25830';
-  if (u.includes('25829') || u.includes('UTM29')) return 'EPSG:25829';
-  if (u.includes('25831') || u.includes('UTM31')) return 'EPSG:25831';
+  const u = (crs ?? '').toUpperCase().replace(/\s/g, '');
+  if (!u) return 'EPSG:4326';
+  if (u.includes('CRS84') || u === 'WGS84') return 'EPSG:4326';
+  if (u.includes('900913') || u.includes('WEBMERCATOR')) return 'EPSG:3857';
+  const utm = u.match(/^UTM(29|30|31)$/);
+  if (utm) return `EPSG:258${utm[1]}`;
+  // EPSG:4326 · EPSG::4326 · .../crs/EPSG/0/4326 · urn:ogc:def:crs:EPSG:6.6:4326
+  const epsg =
+    u.match(/EPSG(?:[:/]\d{1,3}(?:\.\d+)*(?=[:/]))?[^0-9]*(\d{4,6})/) ?? u.match(/^(\d{4,6})$/);
+  if (epsg) return `EPSG:${epsg[1]}`;
   return crs;
 }
 
-function utmZone(crs: string): number | null {
-  const n = normalizeCrs(crs);
-  if (n === 'EPSG:25829') return 29;
-  if (n === 'EPSG:25830') return 30;
-  if (n === 'EPSG:25831') return 31;
-  return null;
+export function getCrsDefinition(crs: string): CrsDefinition | null {
+  return BY_CODE.get(normalizeCrs(crs)) ?? null;
 }
 
-/** Forward: lon/lat degrees → UTM (easting, northing) */
-function lonLatToUtm(lon: number, lat: number, zone: number): [number, number] {
-  const a = 6378137.0;
-  const f = 1 / 298.257223563;
-  const k0 = 0.9996;
-  const e2 = f * (2 - f);
-  const latR = (lat * Math.PI) / 180;
-  const lonR = (lon * Math.PI) / 180;
-  const lon0 = (((zone - 1) * 6 - 180 + 3) * Math.PI) / 180;
-  const N = a / Math.sqrt(1 - e2 * Math.sin(latR) ** 2);
-  const T = Math.tan(latR) ** 2;
-  const C = (e2 / (1 - e2)) * Math.cos(latR) ** 2;
-  const A = Math.cos(latR) * (lonR - lon0);
-  const M =
-    a *
-    ((1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256) * latR -
-      ((3 * e2) / 8 + (3 * e2 ** 2) / 32 + (45 * e2 ** 3) / 1024) * Math.sin(2 * latR) +
-      ((15 * e2 ** 2) / 256 + (45 * e2 ** 3) / 1024) * Math.sin(4 * latR) -
-      ((35 * e2 ** 3) / 3072) * Math.sin(6 * latR));
-  const ePrime2 = e2 / (1 - e2);
-  const x =
-    k0 * N * (A + ((1 - T + C) * A ** 3) / 6 + ((5 - 18 * T + T ** 2 + 72 * C - 58 * ePrime2) * A ** 5) / 120) +
-    500000;
-  const y =
-    k0 *
-    (M +
-      N *
-        Math.tan(latR) *
-        (A ** 2 / 2 +
-          ((5 - T + 9 * C + 4 * C ** 2) * A ** 4) / 24 +
-          ((61 - 58 * T + T ** 2 + 600 * C - 330 * ePrime2) * A ** 6) / 720));
-  return [x, y];
+export function isSupportedCrs(crs: string): boolean {
+  return getCrsDefinition(crs) !== null;
 }
 
-/** Inverse UTM → lon/lat (WGS84 ellipsoid approximation) */
-function utmToLonLat(easting: number, northing: number, zone: number): [number, number] {
-  const a = 6378137.0;
-  const f = 1 / 298.257223563;
-  const k0 = 0.9996;
-  const e2 = f * (2 - f);
-  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
-  const x = easting - 500000;
-  const y = northing;
-  const lon0 = ((zone - 1) * 6 - 180 + 3) * (Math.PI / 180);
-  const M = y / k0;
-  const mu = M / (a * (1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256));
-  const phi1 =
-    mu +
-    ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu) +
-    ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu) +
-    ((151 * e1 ** 3) / 96) * Math.sin(6 * mu);
-  const ePrime2 = e2 / (1 - e2);
-  const N1 = a / Math.sqrt(1 - e2 * Math.sin(phi1) ** 2);
-  const T1 = Math.tan(phi1) ** 2;
-  const C1 = ePrime2 * Math.cos(phi1) ** 2;
-  const R1 = (a * (1 - e2)) / Math.pow(1 - e2 * Math.sin(phi1) ** 2, 1.5);
-  const D = x / (N1 * k0);
-  const lat =
-    phi1 -
-    ((N1 * Math.tan(phi1)) / R1) *
-      (D ** 2 / 2 -
-        ((5 + 3 * T1 + 10 * C1 - 4 * C1 ** 2 - 9 * ePrime2) * D ** 4) / 24 +
-        ((61 + 90 * T1 + 298 * C1 + 45 * T1 ** 2 - 252 * ePrime2 - 3 * C1 ** 2) * D ** 6) / 720);
-  const lon =
-    lon0 +
-    (D -
-      ((1 + 2 * T1 + C1) * D ** 3) / 6 +
-      ((5 - 2 * C1 + 28 * T1 - 3 * C1 ** 2 + 8 * ePrime2 + 24 * T1 ** 2) * D ** 5) / 120) /
-      Math.cos(phi1);
-  return [(lon * 180) / Math.PI, (lat * 180) / Math.PI];
+export function isGeographicCrs(crs: string): boolean {
+  return (getCrsDefinition(crs)?.kind ?? 'geographic') === 'geographic';
 }
 
-/** Convert any supported CRS position to WGS84 lon/lat */
-export function toWgs84(pos: number[], fromCrs: string): [number, number] {
-  const from = normalizeCrs(fromCrs);
-  const x = pos[0];
-  const y = pos[1];
-  if (from === 'EPSG:4326') return [x, y];
-  if (from === 'EPSG:3857') return webMercatorToLonLat(x, y);
-  const zone = utmZone(from);
-  if (zone) return utmToLonLat(x, y, zone);
-  return [x, y];
-}
+type Converter = { forward: (p: number[]) => number[] };
+const converters = new Map<string, Converter>();
 
-/** Convert WGS84 lon/lat to target CRS */
-export function fromWgs84(lon: number, lat: number, toCrs: string): [number, number] {
-  const to = normalizeCrs(toCrs);
-  if (to === 'EPSG:4326') return [lon, lat];
-  if (to === 'EPSG:3857') return lonLatToWebMercator(lon, lat);
-  const zone = utmZone(to);
-  if (zone) return lonLatToUtm(lon, lat, zone);
-  return [lon, lat];
+function getConverter(from: string, to: string): Converter {
+  const key = `${from}>${to}`;
+  let c = converters.get(key);
+  if (!c) {
+    c = proj4(from, to) as unknown as Converter;
+    converters.set(key, c);
+  }
+  return c;
 }
 
 export function transformPosition(pos: number[], fromCrs: string, toCrs: string): number[] {
   const from = normalizeCrs(fromCrs);
   const to = normalizeCrs(toCrs);
-  if (from === to) return pos;
-  const rest = pos.slice(2);
-  const [lon, lat] = toWgs84(pos, from);
-  const [x, y] = fromWgs84(lon, lat, to);
-  return [x, y, ...rest];
+  if (from === to || !BY_CODE.has(from) || !BY_CODE.has(to)) return pos;
+  const [x, y] = getConverter(from, to).forward([pos[0], pos[1]]);
+  return [x, y, ...pos.slice(2)];
 }
 
 export function transformCoords(coords: unknown, fromCrs: string, toCrs: string): unknown {
@@ -150,6 +105,26 @@ export function transformCoords(coords: unknown, fromCrs: string, toCrs: string)
     return coords.map((c) => transformCoords(c, fromCrs, toCrs));
   }
   return coords;
+}
+
+/** Any supported CRS position -> WGS84 lon/lat */
+export function toWgs84(pos: number[], fromCrs: string): [number, number] {
+  const [x, y] = transformPosition(pos, fromCrs, 'EPSG:4326');
+  return [x, y];
+}
+
+/** WGS84 lon/lat -> target CRS */
+export function fromWgs84(lon: number, lat: number, toCrs: string): [number, number] {
+  const [x, y] = transformPosition([lon, lat], 'EPSG:4326', toCrs);
+  return [x, y];
+}
+
+export function lonLatToWebMercator(lon: number, lat: number): [number, number] {
+  return fromWgs84(lon, lat, 'EPSG:3857');
+}
+
+export function webMercatorToLonLat(x: number, y: number): [number, number] {
+  return toWgs84([x, y], 'EPSG:3857');
 }
 
 export function reprojectGeometry(
@@ -168,26 +143,86 @@ export function reprojectGeometry(
     };
   }
   if (geometry.coordinates != null) {
-    return {
-      ...geometry,
-      coordinates: transformCoords(geometry.coordinates, fromCrs, toCrs),
-    };
+    return { ...geometry, coordinates: transformCoords(geometry.coordinates, fromCrs, toCrs) };
   }
   return geometry;
 }
 
-export const SUPPORTED_EXPORT_CRS = [
-  'EPSG:4326',
-  'EPSG:3857',
-  'EPSG:25829',
-  'EPSG:25830',
-  'EPSG:25831',
-] as const;
+// ---------------------------------------------------------------------------
+// CRS detection for files that do not declare one
+// ---------------------------------------------------------------------------
 
-export const CRS_LABELS: Record<string, string> = {
-  'EPSG:4326': 'WGS 84 (geográficas)',
-  'EPSG:3857': 'Web Mercator',
-  'EPSG:25829': 'ETRS89 / UTM 29N',
-  'EPSG:25830': 'ETRS89 / UTM 30N',
-  'EPSG:25831': 'ETRS89 / UTM 31N',
-};
+export interface CrsGuess {
+  crs: string;
+  /** true when the CRS was inferred from the coordinate values, not declared by the file. */
+  assumed: boolean;
+  warning?: string;
+}
+
+/** Collect min/max of the first positions found (cheap sampling, enough to classify magnitudes). */
+function sampleExtent(features: Array<{ geometry?: { coordinates?: unknown } | null }>) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let seen = 0;
+  const visit = (c: unknown): void => {
+    if (seen > 5000 || !Array.isArray(c)) return;
+    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+      seen++;
+      if (c[0] < minX) minX = c[0];
+      if (c[0] > maxX) maxX = c[0];
+      if (c[1] < minY) minY = c[1];
+      if (c[1] > maxY) maxY = c[1];
+      return;
+    }
+    for (const x of c) visit(x);
+  };
+  for (const f of features) if (f.geometry?.coordinates) visit(f.geometry.coordinates);
+  return seen === 0 ? null : { minX, minY, maxX, maxY };
+}
+
+/**
+ * Decide the CRS of an imported layer.
+ * - A declared, supported CRS wins.
+ * - A declared but unsupported CRS is kept as text and reported (it cannot be transformed).
+ * - With no declaration, coordinates inside ±180/±90 are WGS84; otherwise the magnitudes
+ *   suggest a projected CRS and the layer is flagged as "assumed" so the user can fix it.
+ */
+export function detectCrs(
+  features: Array<{ geometry?: { coordinates?: unknown } | null }>,
+  declared?: string
+): CrsGuess {
+  if (declared) {
+    const norm = normalizeCrs(declared);
+    if (isSupportedCrs(norm)) return { crs: norm, assumed: false };
+    return {
+      crs: norm,
+      assumed: false,
+      warning: `El CRS declarado (${declared}) no está soportado: no se puede visualizar ni reproyectar correctamente. Usa «Definir CRS» si sabes cuál es.`,
+    };
+  }
+  const ext = sampleExtent(features);
+  if (!ext) return { crs: 'EPSG:4326', assumed: false };
+  const inDegrees = ext.minX >= -180 && ext.maxX <= 180 && ext.minY >= -90 && ext.maxY <= 90;
+  if (inDegrees) return { crs: 'EPSG:4326', assumed: false };
+
+  if (Math.abs(ext.minX) <= 20037509 && Math.abs(ext.maxX) <= 20037509 && (ext.minX < 0 || ext.maxX > 1_000_000)) {
+    return {
+      crs: 'EPSG:3857',
+      assumed: true,
+      warning: 'El archivo no declara CRS y sus coordenadas parecen Web Mercator (EPSG:3857). Se ha asumido; cámbialo en «Definir CRS» si no es correcto.',
+    };
+  }
+  if (ext.minX >= 100_000 && ext.maxX <= 900_000 && ext.minY >= 0 && ext.maxY <= 10_000_000) {
+    const canarias = ext.minY >= 2_900_000 && ext.maxY <= 3_400_000;
+    const crs = canarias ? 'EPSG:4083' : 'EPSG:25830';
+    return {
+      crs,
+      assumed: true,
+      warning: `El archivo no declara CRS y sus coordenadas parecen UTM. Se ha asumido ${crs} (${CRS_LABELS[crs]}); el huso no se puede deducir de los valores, revísalo en «Definir CRS».`,
+    };
+  }
+  return {
+    crs: 'EPSG:4326',
+    assumed: true,
+    warning: 'El archivo no declara CRS y sus coordenadas no encajan en grados ni en un CRS conocido. Se ha asumido EPSG:4326, pero probablemente sea incorrecto: usa «Definir CRS».',
+  };
+}

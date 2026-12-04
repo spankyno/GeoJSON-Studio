@@ -33,6 +33,12 @@ export function PrivacyModal() {
             (<code>localStorage</code>) bajo control directo del usuario. No se envían datos
             geográficos a servidores externos.
           </p>
+          <p>
+            Peticiones a terceros: las tipografías se cargan desde Google Fonts y, solo si eliges
+            el mapa base «OpenStreetMap (Online)», el navegador solicita teselas a
+            tile.openstreetmap.org (esos servicios ven tu IP y la zona del mapa que visualizas,
+            nunca tus archivos ni tus atributos).
+          </p>
           <div className="p-3 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#12151b] text-[11px] text-zinc-500 dark:text-zinc-400">
             Espacio reservado para vincular el documento legal completo en formato Markdown.
           </div>

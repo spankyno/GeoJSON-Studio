@@ -14,7 +14,7 @@ function lineFeature(n: number): GeoFeature {
 
 const baseConfig: SimplificationConfig = {
   algorithm: 'douglas-peucker',
-  tolerance: 0.0005,
+  tolerance: 55, // metres (≈ 0.0005° at this latitude)
   preserveTopology: false,
   preserveBorders: false,
   previewActive: false,
@@ -37,7 +37,7 @@ describe('previewSimplification', () => {
     const { metrics } = geospatialService.previewSimplification(features, {
       ...baseConfig,
       algorithm: 'visvalingam-whyatt',
-      tolerance: 0.002,
+      tolerance: 220, // metres
     });
     expect(metrics.simplifiedVertices).toBeLessThanOrEqual(metrics.originalVertices);
   });
@@ -79,5 +79,26 @@ describe('previewCleaning', () => {
       mergeMaxGap: 1,
     });
     expect(cleaned.length).toBe(1);
+  });
+});
+
+describe('worker parity', () => {
+  it('worker handler returns exactly what the service returns (incl. topology flags)', async () => {
+    const { handleWorkerMessage } = await import('../../workers/geoWorker');
+    const shared = [[0, 0], [0.01, 0.0001], [0.02, 0], [0.03, 0.0002], [0.04, 0]];
+    const features: GeoFeature[] = [
+      { type: 'Feature', id: 1, properties: {}, geometry: { type: 'LineString', coordinates: shared } },
+      { type: 'Feature', id: 2, properties: {}, geometry: { type: 'LineString', coordinates: shared.slice(1, 4) } },
+    ];
+    const cfg = { ...baseConfig, tolerance: 100, preserveTopology: true, preserveBorders: true };
+    const res = handleWorkerMessage({ id: 'x', type: 'simplify', features, config: cfg });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.result).toEqual(geospatialService.previewSimplification(features, cfg));
+  });
+
+  it('reports errors instead of throwing', async () => {
+    const { handleWorkerMessage } = await import('../../workers/geoWorker');
+    const res = handleWorkerMessage({ id: 'y', type: 'nope' } as never);
+    expect(res.ok).toBe(false);
   });
 });

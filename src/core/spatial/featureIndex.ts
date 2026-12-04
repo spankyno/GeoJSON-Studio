@@ -51,9 +51,15 @@ export class FeatureSpatialIndex {
   private cells = new Map<string, IndexedFeature[]>();
   private all: IndexedFeature[] = [];
   private cellSize: number;
+  private readonly autoCell: boolean;
 
-  constructor(features: GeoFeature[], cellSize = 0.05) {
-    this.cellSize = cellSize;
+  /**
+   * `cellSize` is in layer units. When omitted it is derived from the data extent
+   * (works for degrees as well as metres), aiming at roughly 64 cells along the longest side.
+   */
+  constructor(features: GeoFeature[], cellSize?: number) {
+    this.autoCell = cellSize === undefined;
+    this.cellSize = cellSize ?? 0.05;
     this.rebuild(features);
   }
 
@@ -63,15 +69,27 @@ export class FeatureSpatialIndex {
     features.forEach((f, index) => {
       const bbox = featureBBox(f);
       if (!bbox) return;
-      const item: IndexedFeature = {
+      this.all.push({
         id: getFeatureKey(f, index),
         minX: bbox[0],
         minY: bbox[1],
         maxX: bbox[2],
         maxY: bbox[3],
         index,
-      };
-      this.all.push(item);
+      });
+    });
+    if (this.autoCell && this.all.length > 0) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const it of this.all) {
+        if (it.minX < minX) minX = it.minX;
+        if (it.minY < minY) minY = it.minY;
+        if (it.maxX > maxX) maxX = it.maxX;
+        if (it.maxY > maxY) maxY = it.maxY;
+      }
+      const side = Math.max(maxX - minX, maxY - minY);
+      this.cellSize = side > 0 ? side / 64 : 1;
+    }
+    for (const item of this.all) {
       const x0 = Math.floor(item.minX / this.cellSize);
       const x1 = Math.floor(item.maxX / this.cellSize);
       const y0 = Math.floor(item.minY / this.cellSize);
@@ -84,7 +102,7 @@ export class FeatureSpatialIndex {
           else this.cells.set(key, [item]);
         }
       }
-    });
+    }
   }
 
   search(bbox: BBox): IndexedFeature[] {

@@ -63,6 +63,8 @@ export interface GeoLayer {
   geometryType: LayerGeometryCategory;
   sourceFileName?: string;
   createdAt: string;
+  /** Transient: messages produced while importing (e.g. assumed CRS). Shown once and then dropped. */
+  importWarnings?: string[];
 }
 
 export type MapTool = 'pan' | 'identify' | 'rectangle' | 'polygon';
@@ -71,6 +73,11 @@ export type BasemapStyle =
   | 'dark-vector'
   | 'light-vector'
   | 'osm-tiles'
+  | 'geoapify-bright'
+  | 'geoapify-positron'
+  | 'geoapify-dark'
+  | 'openfreemap-liberty'
+  | 'openfreemap-positron'
   | 'topo-grid'
   | 'none';
 
@@ -136,13 +143,17 @@ export interface CleaningPreviewResult {
   details: string[];
 }
 
-export type ExportFormat = 'geojson' | 'topojson' | 'shapefile' | 'csv' | 'svg';
+export type ExportFormat = 'geojson' | 'topojson' | 'shapefile' | 'csv' | 'svg' | 'png' | 'jpg';
+/** Image exports render the current map view (basemap included) instead of serialising data. */
+export const IMAGE_FORMATS: readonly ExportFormat[] = ['png', 'jpg'];
 export type ExportScope = 'all' | 'active' | 'selected' | 'filtered';
 
 export interface ExportOptions {
   format: ExportFormat;
   scope: ExportScope;
   crs: string;
+  /** CRS in which the input coordinates are expressed (defaults to EPSG:4326). */
+  sourceCrs?: string;
   precision: number;
   selectedProperties: string[];
   fileName: string;
@@ -197,9 +208,7 @@ export interface ToastNotification {
 export interface StudioPreferences {
   defaultCrs: string;
   coordinatePrecision: number;
-  autoSaveLocal: boolean;
   confirmDestructive: boolean;
-  snapToGrid: boolean;
   showVertexHandles: boolean;
   tablePageSize: number;
 }
