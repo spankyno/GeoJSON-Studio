@@ -2,7 +2,7 @@
 
 Editor geoespacial profesional que funciona **íntegramente en el navegador**.
 
-- Importación / exportación de GeoJSON, TopoJSON, CSV, SVG
+- Importación de GeoJSON, TopoJSON y CSV (WKT); exportación a GeoJSON, TopoJSON, CSV, SVG, PNG y JPG
 - Simplificación Douglas-Peucker y Visvalingam-Whyatt
 - Limpieza de geometrías y detección de slivers
 - Consultas SQL y filtros por expresión JavaScript segura
@@ -14,7 +14,8 @@ Editor geoespacial profesional que funciona **íntegramente en el navegador**.
 ## Desarrollo
 
 ```bash
-npm install
+nvm use   # Node 22 (.nvmrc)
+npm ci
 npm run dev
 ```
 
@@ -25,7 +26,7 @@ Abre http://localhost:3000
 | Mapa base | Tipo | Requiere |
 |---|---|---|
 | Vector grafito / claro, retícula, ninguno | dibujado por la app | nada |
-| OpenStreetMap | teselas raster | nada |
+| OpenStreetMap (predeterminado) | teselas raster | nada |
 | Geoapify (Bright, Positron, Dark Matter) | teselas raster | `VITE_GEOAPIFY_API_KEY` |
 | OpenFreeMap (Liberty, Positron) | vectorial (MapLibre GL, carga bajo demanda) | nada |
 
@@ -61,11 +62,13 @@ npm run build
 
 El contenido de `dist/` puede desplegarse como sitio estático.
 
+## Despliegue
+
+Cloudflare Pages: build `npm run build`, salida `dist`, variable `VITE_GEOAPIFY_API_KEY` (opcional). Detalles en `DOCUMENTATION.md`.
+
 ## Documentación
 
-Ver [DOCUMENTATION.md](./DOCUMENTATION.md) para arquitectura, decisiones técnicas y limitaciones.
-
-Proyecto original generado en Google AI Studio y convertido a herramienta GIS real.
+Ver [DOCUMENTATION.md](./DOCUMENTATION.md) para arquitectura, decisiones técnicas y limitaciones, [ROADMAP.md](./ROADMAP.md) para lo planificado y [THIRD_PARTY.md](./THIRD_PARTY.md) para licencias de terceros.
 
 ## Licencia
 
