@@ -1,6 +1,0 @@
-{
-  "name": "GeoJSON Studio",
-  "description": "Herramienta web profesional GIS para visualizar, editar, limpiar, simplificar, filtrar y transformar archivos GeoJSON y datos geoespaciales.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
