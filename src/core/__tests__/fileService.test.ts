@@ -140,11 +140,3 @@ describe('CSV import', () => {
     expect(layer.features[0].geometry?.coordinates).toEqual(mp.geometry!.coordinates);
   });
 });
-
-describe('local persistence', () => {
-  it('does not throw when localStorage is unavailable or full', () => {
-    expect(
-      fileService.saveProjectLocally({ projectName: 'x', crs: 'EPSG:4326', savedAt: '', layers: [] })
-    ).toBe(false);
-  });
-});

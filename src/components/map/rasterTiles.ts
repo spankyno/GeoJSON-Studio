@@ -9,7 +9,12 @@ type Tile = HTMLImageElement | 'error';
 export class RasterTileCache {
   private tiles = new Map<string, Tile>();
 
-  constructor(private readonly maxEntries = 400) {}
+  constructor(private maxEntries = 400) {}
+
+  /** Raises the cap (never lowers it) so a large export does not evict tiles it is still painting. */
+  ensureCapacity(entries: number): void {
+    this.maxEntries = Math.max(this.maxEntries, entries);
+  }
 
   static key(basemapId: string, z: number, x: number, y: number): string {
     return `${basemapId}/${z}/${x}/${y}`;

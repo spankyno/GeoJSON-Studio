@@ -1,7 +1,9 @@
 import { AlertTriangle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
 
 export function ConfirmDialog() {
+  const { t } = useT();
   const confirmDialog = useStudioStore((s) => s.confirmDialog);
   const closeConfirm = useStudioStore((s) => s.closeConfirm);
 
@@ -30,7 +32,7 @@ export function ConfirmDialog() {
             onClick={closeConfirm}
             className="px-3.5 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
           >
-            Cancelar
+            {t('common.cancelar')}
           </button>
           <button
             type="button"

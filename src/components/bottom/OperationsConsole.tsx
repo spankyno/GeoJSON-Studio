@@ -1,14 +1,16 @@
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
 
 export function OperationsConsole() {
+  const { t } = useT();
   const operationsLog = useStudioStore((s) => s.operationsLog);
 
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-[#12151b] p-2.5 space-y-1.5 text-xs">
       {operationsLog.length === 0 ? (
         <div className="py-8 text-center text-zinc-400">
-          Sin operaciones registradas todavía.
+          {t('operationsConsole.sin_operaciones_registradas_todavia')}
         </div>
       ) : (
         operationsLog.map((op) => {
@@ -43,7 +45,7 @@ export function OperationsConsole() {
 
               {op.affectedRecords !== undefined && (
                 <span className="font-mono tabular-nums text-[11px] text-sky-500 shrink-0">
-                  {op.affectedRecords} reg.
+                  {t('common.n_reg', { count: op.affectedRecords })}
                 </span>
               )}
             </div>

@@ -5,6 +5,7 @@
  * nothing else in the app needs to change (selectors, export, reprojection and the
  * metric frame used by the tools are all derived from the registry).
  */
+import { msg, t, type MessageKey } from '../../i18n';
 import proj4 from 'proj4';
 
 export type CrsKind = 'geographic' | 'projected';
@@ -12,6 +13,8 @@ export type CrsKind = 'geographic' | 'projected';
 export interface CrsDefinition {
   code: string; // 'EPSG:25830'
   label: string;
+  /** Translated name, for the labels that contain words (the others are just code names). */
+  labelKey?: MessageKey;
   kind: CrsKind;
   /** Linear unit of the axes ('degree' for geographic CRS). */
   unit: 'degree' | 'metre';
@@ -23,9 +26,9 @@ export interface CrsDefinition {
 const ETRS = '+ellps=GRS80 +towgs84=0,0,0,0,0,0,0';
 
 export const CRS_REGISTRY: readonly CrsDefinition[] = [
-  { code: 'EPSG:4326', label: 'WGS 84 (geográficas)', kind: 'geographic', unit: 'degree', proj4: '+proj=longlat +datum=WGS84 +no_defs' },
-  { code: 'EPSG:4258', label: 'ETRS89 (geográficas)', kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
-  { code: 'EPSG:4081', label: 'REGCAN95 (geográficas, Canarias)', kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
+  { code: 'EPSG:4326', label: 'WGS 84 (geográficas)', labelKey: msg('crs.wgs84_geograficas'), kind: 'geographic', unit: 'degree', proj4: '+proj=longlat +datum=WGS84 +no_defs' },
+  { code: 'EPSG:4258', label: 'ETRS89 (geográficas)', labelKey: msg('crs.etrs89_geograficas'), kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
+  { code: 'EPSG:4081', label: 'REGCAN95 (geográficas, Canarias)', labelKey: msg('crs.regcan95_geograficas'), kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
   { code: 'EPSG:3857', label: 'Web Mercator', kind: 'projected', unit: 'metre', proj4: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs' },
   { code: 'EPSG:25829', label: 'ETRS89 / UTM 29N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=29 ${ETRS} +units=m +no_defs` },
   { code: 'EPSG:25830', label: 'ETRS89 / UTM 30N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs` },
@@ -36,7 +39,7 @@ export const CRS_REGISTRY: readonly CrsDefinition[] = [
   { code: 'EPSG:4082', label: 'REGCAN95 / UTM 27N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=27 ${ETRS} +units=m +no_defs` },
   { code: 'EPSG:4083', label: 'REGCAN95 / UTM 28N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=28 ${ETRS} +units=m +no_defs` },
   { code: 'EPSG:32628', label: 'WGS 84 / UTM 28N', kind: 'projected', unit: 'metre', proj4: '+proj=utm +zone=28 +datum=WGS84 +units=m +no_defs' },
-  { code: 'EPSG:3035', label: 'ETRS89-LAEA Europa', kind: 'projected', unit: 'metre', proj4: `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${ETRS} +units=m +no_defs` },
+  { code: 'EPSG:3035', label: 'ETRS89-LAEA Europa', labelKey: msg('crs.etrs89_laea_europa'), kind: 'projected', unit: 'metre', proj4: `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${ETRS} +units=m +no_defs` },
 ];
 
 const BY_CODE = new Map(CRS_REGISTRY.map((c) => [c.code, c]));
@@ -44,9 +47,11 @@ for (const c of CRS_REGISTRY) proj4.defs(c.code, c.proj4);
 
 export const SUPPORTED_EXPORT_CRS: readonly string[] = CRS_REGISTRY.map((c) => c.code);
 
-export const CRS_LABELS: Record<string, string> = Object.fromEntries(
-  CRS_REGISTRY.map((c) => [c.code, c.label])
-);
+/** Display name of a CRS in the active language (falls back to the code for unknown CRS). */
+export function crsLabel(code: string): string {
+  const def = CRS_REGISTRY.find((c) => c.code === code);
+  return def ? (def.labelKey ? t(def.labelKey) : def.label) : code;
+}
 
 /** Normalise any CRS spelling (EPSG:25830, urn:ogc:def:crs:EPSG::25830, CRS84, WGS84, 900913...) to 'EPSG:n'. */
 export function normalizeCrs(crs: string): string {
@@ -61,6 +66,11 @@ export function normalizeCrs(crs: string): string {
     u.match(/EPSG(?:[:/]\d{1,3}(?:\.\d+)*(?=[:/]))?[^0-9]*(\d{4,6})/) ?? u.match(/^(\d{4,6})$/);
   if (epsg) return `EPSG:${epsg[1]}`;
   return crs;
+}
+
+/** UTM CRS offered when the zone of a file cannot be deduced (EPSG:3042 is a duplicate of 25830). */
+export function utmCandidates(): CrsDefinition[] {
+  return CRS_REGISTRY.filter((c) => c.proj4.includes('+proj=utm') && c.code !== 'EPSG:3042');
 }
 
 export function getCrsDefinition(crs: string): CrsDefinition | null {
@@ -157,6 +167,8 @@ export interface CrsGuess {
   /** true when the CRS was inferred from the coordinate values, not declared by the file. */
   assumed: boolean;
   warning?: string;
+  /** true when the guess is a UTM zone: the zone cannot be deduced, so the user should confirm it. */
+  needsConfirmation?: boolean;
 }
 
 /** Collect min/max of the first positions found (cheap sampling, enough to classify magnitudes). */
@@ -196,7 +208,7 @@ export function detectCrs(
     return {
       crs: norm,
       assumed: false,
-      warning: `El CRS declarado (${declared}) no está soportado: no se puede visualizar ni reproyectar correctamente. Usa «Definir CRS» si sabes cuál es.`,
+      warning: t('crs.warn_no_soportado', { declared }),
     };
   }
   const ext = sampleExtent(features);
@@ -208,7 +220,7 @@ export function detectCrs(
     return {
       crs: 'EPSG:3857',
       assumed: true,
-      warning: 'El archivo no declara CRS y sus coordenadas parecen Web Mercator (EPSG:3857). Se ha asumido; cámbialo en «Definir CRS» si no es correcto.',
+      warning: t('crs.warn_web_mercator'),
     };
   }
   if (ext.minX >= 100_000 && ext.maxX <= 900_000 && ext.minY >= 0 && ext.maxY <= 10_000_000) {
@@ -217,12 +229,13 @@ export function detectCrs(
     return {
       crs,
       assumed: true,
-      warning: `El archivo no declara CRS y sus coordenadas parecen UTM. Se ha asumido ${crs} (${CRS_LABELS[crs]}); el huso no se puede deducir de los valores, revísalo en «Definir CRS».`,
+      needsConfirmation: true,
+      warning: t('crs.warn_utm', { crs, label: crsLabel(crs) }),
     };
   }
   return {
     crs: 'EPSG:4326',
     assumed: true,
-    warning: 'El archivo no declara CRS y sus coordenadas no encajan en grados ni en un CRS conocido. Se ha asumido EPSG:4326, pero probablemente sea incorrecto: usa «Definir CRS».',
+    warning: t('crs.warn_desconocido'),
   };
 }

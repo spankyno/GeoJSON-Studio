@@ -1,7 +1,9 @@
 import { Redo2, Undo2 } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
 
 export function ChangelogTab() {
+  const { t } = useT();
   const changelog = useStudioStore((s) => s.changelog);
   const past = useStudioStore((s) => s.past);
   const future = useStudioStore((s) => s.future);
@@ -11,9 +13,7 @@ export function ChangelogTab() {
   return (
     <div className="h-full flex flex-col bg-white dark:bg-[#12151b] text-xs">
       <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-white/[0.06] flex items-center justify-between shrink-0">
-        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-          Historial de cambios ({past.length} deshacer · {future.length} rehacer)
-        </span>
+        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('changelog.historial_de_cambios_deshacer_rehace', { pastCount: past.length, futureCount: future.length })}</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -22,7 +22,7 @@ export function ChangelogTab() {
             className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-35 text-[11px]"
           >
             <Undo2 className="w-3 h-3" />
-            <span>Deshacer</span>
+            <span>{t('common.deshacer')}</span>
           </button>
           <button
             type="button"
@@ -31,7 +31,7 @@ export function ChangelogTab() {
             className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-35 text-[11px]"
           >
             <Redo2 className="w-3 h-3" />
-            <span>Rehacer</span>
+            <span>{t('common.rehacer')}</span>
           </button>
         </div>
       </div>

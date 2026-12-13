@@ -3,8 +3,11 @@ import { Calculator, Hash, Play } from 'lucide-react';
 import { dataOperationsService } from '../../services/dataOperationsService';
 import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
+import { Trans } from '../../i18n/Trans';
 
 export function FieldsToolTab() {
+  const { t } = useT();
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const selectedFeatureIds = useStudioStore((s) => s.selectedFeatureIds);
@@ -67,46 +70,46 @@ export function FieldsToolTab() {
 
   const handleApplyFieldCalc = () => {
     if (activeLayer.locked) {
-      addToast({ type: 'warning', title: 'Capa bloqueada' });
+      addToast({ type: 'warning', title: t('common.capa_bloqueada') });
       return;
     }
     if (calcPreview.error) {
-      addToast({ type: 'error', title: 'Error en expresión', message: calcPreview.error });
+      addToast({ type: 'error', title: t('fields.error_en_expresion'), message: calcPreview.error });
       return;
     }
     replaceActiveLayerFeatures(
       calcPreview.updatedFeatures,
-      `Calculadora de campos (${calcMode})`,
-      `Operación "${calcMode}" aplicada sobre el campo "${activeTargetField}".`
+      t('fields.calculadora_de_campos', { calcMode }),
+      t('fields.operacion_aplicada_sobre_el_campo', { calcMode, activeTargetField })
     );
     addOperationLog({
       category: 'fields',
-      title: `Calculadora de campos (${calcMode})`,
-      detail: `Campo "${activeTargetField}" procesado (${calcScope === 'all' ? 'todos' : 'selección'}).`,
+      title: t('fields.calculadora_de_campos', { calcMode }),
+      detail: t('fields.campo_procesado', { field: activeTargetField, scope: calcScope === 'all' ? t('fields.todos') : t('fields.seleccion') }),
       status: 'success',
       affectedRecords: activeLayer.features.length,
     });
-    addToast({ type: 'success', title: 'Calculadora aplicada correctamente' });
+    addToast({ type: 'success', title: t('fields.calculadora_aplicada_correctamente') });
   };
 
   const handleApplyTruncation = () => {
     if (activeLayer.locked) {
-      addToast({ type: 'warning', title: 'Capa bloqueada' });
+      addToast({ type: 'warning', title: t('common.capa_bloqueada') });
       return;
     }
     replaceActiveLayerFeatures(
       truncPreview.updatedFeatures,
-      `${truncMethod === 'round' ? 'Redondeo' : 'Truncado'} de decimales`,
-      `Campo "${truncField}" ajustado a ${truncDecimals} decimales.`
+      t('fields.de_decimales', { value: truncMethod === 'round' ? t('fields.redondeo') : t('fields.truncado') }),
+      t('fields.campo_ajustado', { field: truncField, decimals: truncDecimals })
     );
     addOperationLog({
       category: 'fields',
-      title: 'Ajuste de decimales',
-      detail: `${truncField} → ${truncDecimals} decimales (${truncMethod}).`,
+      title: t('fields.ajuste_de_decimales'),
+      detail: t('fields.decimales_metodo', { field: truncField, decimals: truncDecimals, method: truncMethod }),
       status: 'success',
       affectedRecords: truncPreview.previewSamples.length,
     });
-    addToast({ type: 'success', title: `Decimales ajustados en "${truncField}"` });
+    addToast({ type: 'success', title: t('fields.decimales_ajustados_en', { truncField }) });
   };
 
   const insertHelper = (snippet: string) => {
@@ -120,7 +123,7 @@ export function FieldsToolTab() {
         <div className="flex items-center gap-1.5">
           <Calculator className="w-3.5 h-3.5 text-sky-500" />
           <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            Calculadora de campos
+            {t('fields.calculadora_de_campos_2')}
           </h3>
         </div>
 
@@ -128,11 +131,11 @@ export function FieldsToolTab() {
         <div className="grid grid-cols-5 gap-1 p-1 rounded-md bg-zinc-200/70 dark:bg-[#111317]">
           {(
             [
-              ['create', 'Crear'],
-              ['update', 'Calc.'],
-              ['rename', 'Renom.'],
-              ['cast', 'Tipo'],
-              ['delete', 'Borrar'],
+              ['create', t('fields.crear')],
+              ['update', t('fields.calc')],
+              ['rename', t('fields.renom')],
+              ['cast', t('fields.tipo')],
+              ['delete', t('fields.borrar')],
             ] as const
           ).map(([m, label]) => (
             <button
@@ -153,7 +156,7 @@ export function FieldsToolTab() {
         {calcMode === 'create' ? (
           <div>
             <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              Nombre del nuevo campo
+              {t('fields.nombre_del_nuevo_campo')}
             </label>
             <input
               type="text"
@@ -165,7 +168,7 @@ export function FieldsToolTab() {
         ) : (
           <div>
             <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              Campo existente
+              {t('fields.campo_existente')}
             </label>
             <select
               value={existingField}
@@ -184,7 +187,7 @@ export function FieldsToolTab() {
         {calcMode === 'rename' && (
           <div>
             <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              Nuevo nombre
+              {t('fields.nuevo_nombre')}
             </label>
             <input
               type="text"
@@ -199,16 +202,16 @@ export function FieldsToolTab() {
         {calcMode === 'cast' && (
           <div>
             <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              Convertir tipo de dato a
+              {t('fields.convertir_tipo_de_dato_a')}
             </label>
             <select
               value={targetType}
               onChange={(e) => setTargetType(e.target.value as typeof targetType)}
               className="w-full px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-xs outline-none"
             >
-              <option value="string">Texto (String)</option>
-              <option value="number">Numérico (Number)</option>
-              <option value="boolean">Booleano (Boolean)</option>
+              <option value="string">{t('fields.texto_string')}</option>
+              <option value="number">{t('fields.numerico_number')}</option>
+              <option value="boolean">{t('fields.booleano_boolean')}</option>
             </select>
           </div>
         )}
@@ -216,7 +219,7 @@ export function FieldsToolTab() {
         {(calcMode === 'create' || calcMode === 'update') && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-              <span>Expresión JS (<code className="text-sky-500">p = feature.properties</code>)</span>
+              <span><Trans k="fields.expresion_js_p" tags={{ code: (c) => <code className="text-sky-500">{c}</code> }} /></span>
             </div>
             <textarea
               rows={2}
@@ -227,9 +230,9 @@ export function FieldsToolTab() {
             {/* Quick math/text/conditional helper chips */}
             <div className="flex flex-wrap gap-1">
               {[
-                { label: 'Matemática', code: 'Math.round(p.area_km2 * 100)' },
-                { label: 'Texto', code: "String(p.name ?? '').toUpperCase()" },
-                { label: 'Condicional', code: "p.population > 150000 ? 'Alta' : 'Media'" },
+                { label: t('fields.matematica'), code: 'Math.round(p.area_km2 * 100)' },
+                { label: t('fields.texto'), code: "String(p.name ?? '').toUpperCase()" },
+                { label: t('fields.condicional'), code: "p.population > 150000 ? 'Alta' : 'Media'" },
               ].map((h) => (
                 <button
                   key={h.label}
@@ -256,7 +259,7 @@ export function FieldsToolTab() {
 
         {/* Scope */}
         <div className="flex items-center justify-between text-[11px]">
-          <span className="text-zinc-500 dark:text-zinc-400">Aplicar a:</span>
+          <span className="text-zinc-500 dark:text-zinc-400">{t('fields.aplicar_a')}</span>
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1 cursor-pointer">
               <input
@@ -265,7 +268,7 @@ export function FieldsToolTab() {
                 onChange={() => setCalcScope('all')}
                 className="accent-sky-500"
               />
-              <span>Todos ({activeLayer.features.length})</span>
+              <span>{t('fields.todos_2', { featuresCount: activeLayer.features.length })}</span>
             </label>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
@@ -275,9 +278,7 @@ export function FieldsToolTab() {
                 onChange={() => setCalcScope('selected')}
                 className="accent-sky-500"
               />
-              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>
-                Selección ({selectedFeatureIds.length})
-              </span>
+              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>{t('fields.seleccion_2', { selectedFeatureIdsCount: selectedFeatureIds.length })}</span>
             </label>
           </div>
         </div>
@@ -291,7 +292,7 @@ export function FieldsToolTab() {
           calcMode !== 'delete' && (
             <div className="p-2 rounded-md border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#12151b] space-y-1">
               <div className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
-                Previsualización (primeros 3 registros)
+                {t('fields.previsualizacion_primeros_3_registro')}
               </div>
               {calcPreview.previewValues.slice(0, 3).map((item) => (
                 <div
@@ -317,7 +318,7 @@ export function FieldsToolTab() {
           className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-md bg-[#007AFF] hover:bg-[#0066d6] text-white font-medium disabled:opacity-40 transition-colors"
         >
           <Play className="w-3.5 h-3.5" />
-          <span>Ejecutar cálculo</span>
+          <span>{t('fields.ejecutar_calculo')}</span>
         </button>
       </section>
 
@@ -326,14 +327,14 @@ export function FieldsToolTab() {
         <div className="flex items-center gap-1.5">
           <Hash className="w-3.5 h-3.5 text-teal-500" />
           <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            Truncado de decimales
+            {t('fields.truncado_de_decimales')}
           </h3>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              Campo numérico
+              {t('fields.campo_numerico')}
             </label>
             <select
               value={truncField}
@@ -341,7 +342,7 @@ export function FieldsToolTab() {
               className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-xs outline-none"
             >
               {numericFields.length === 0 ? (
-                <option value="">Sin campos numéricos</option>
+                <option value="">{t('fields.sin_campos_numericos')}</option>
               ) : (
                 numericFields.map((f) => (
                   <option key={f} value={f}>
@@ -354,7 +355,7 @@ export function FieldsToolTab() {
 
           <div>
             <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              Decimales (0-8)
+              {t('fields.decimales_0_8')}
             </label>
             <input
               type="number"
@@ -377,7 +378,7 @@ export function FieldsToolTab() {
                 : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
             }`}
           >
-            Redondear
+            {t('fields.redondear')}
           </button>
           <button
             type="button"
@@ -388,12 +389,12 @@ export function FieldsToolTab() {
                 : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
             }`}
           >
-            Truncar
+            {t('fields.truncar')}
           </button>
         </div>
 
         <div className="flex items-center justify-between text-[11px]">
-          <span className="text-zinc-500 dark:text-zinc-400">Ámbito:</span>
+          <span className="text-zinc-500 dark:text-zinc-400">{t('fields.ambito')}</span>
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1 cursor-pointer">
               <input
@@ -402,7 +403,7 @@ export function FieldsToolTab() {
                 onChange={() => setTruncScope('all')}
                 className="accent-teal-500"
               />
-              <span>Todos</span>
+              <span>{t('fields.todos_3')}</span>
             </label>
             <label className="flex items-center gap-1 cursor-pointer">
               <input
@@ -412,9 +413,7 @@ export function FieldsToolTab() {
                 onChange={() => setTruncScope('selected')}
                 className="accent-teal-500"
               />
-              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>
-                Selección ({selectedFeatureIds.length})
-              </span>
+              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>{t('fields.seleccion_2', { selectedFeatureIdsCount: selectedFeatureIds.length })}</span>
             </label>
           </div>
         </div>
@@ -422,7 +421,7 @@ export function FieldsToolTab() {
         {truncPreview.previewSamples.length > 0 && (
           <div className="p-2 rounded-md border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#12151b] space-y-1">
             <div className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
-              Vista previa ({truncField})
+              {t('fields.vista_previa_campo', { field: truncField })}
             </div>
             {truncPreview.previewSamples.slice(0, 3).map((s) => (
               <div
@@ -443,7 +442,7 @@ export function FieldsToolTab() {
           onClick={handleApplyTruncation}
           className="w-full py-1.5 rounded-md border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 text-teal-600 dark:text-teal-300 font-medium disabled:opacity-40 transition-colors"
         >
-          Aplicar ajuste decimal
+          {t('fields.aplicar_ajuste_decimal')}
         </button>
       </section>
     </div>

@@ -31,6 +31,7 @@ import { OverlayState, paintBackground, paintGraticule, paintLayers, paintOverla
 import { RasterTileCache } from './rasterTiles';
 import { renderMapImage } from './exportMapImage';
 import { useFrameScheduler } from './useFrameScheduler';
+import { useT } from '../../i18n/react';
 
 const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
 
@@ -58,6 +59,7 @@ function prepareCanvas(canvas: HTMLCanvasElement, size: Size): CanvasRenderingCo
  * moving the mouse does not re-render this one.
  */
 export function MapViewport() {
+  const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const dataCanvasRef = useRef<HTMLCanvasElement>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -143,22 +145,17 @@ export function MapViewport() {
 
   // ---- Painting ---------------------------------------------------------------------------
 
-  const dataScheduler = useFrameScheduler(() => {
-    const canvas = dataCanvasRef.current;
-    if (!canvas) return;
-    const ctx = prepareCanvas(canvas, size);
-    if (!ctx) return;
-
+  /**
+   * Everything that is drawn on top of the basemap tiles: graticule, layers, selection. It only
+   * uses the CSS-pixel view, so it works at any canvas scale: the image export calls it through
+   * `paintDataRef` after setting its own transform.
+   */
+  const paintDataLayers = (ctx: CanvasRenderingContext2D) => {
     const bm = getBasemap(basemap);
     const isLight = bm.id === 'none' ? theme === 'light' : bm.light;
     const useBasemap = showBasemap && bm.id !== 'none';
     const view = makeView(mapCenter, mapZoom, size);
-
-    paintBackground(ctx, size, bm, useBasemap, theme);
-    if (useBasemap) {
-      paintRasterTiles(ctx, bm, mapCenter, mapZoom, size, tilesRef.current, dataScheduler.schedule);
-      if (bm.kind !== 'vector') paintGraticule(ctx, view, bm, isLight);
-    }
+    if (useBasemap && bm.kind !== 'vector') paintGraticule(ctx, view, bm, isLight);
     paintLayers(ctx, {
       view,
       layers,
@@ -171,6 +168,24 @@ export function MapViewport() {
         simplificationPreviewData && activeLayer?.visible ? simplificationPreviewData.simplifiedFeatures : null,
       showVertexHandles,
     });
+  };
+  const paintDataRef = useRef(paintDataLayers);
+  paintDataRef.current = paintDataLayers; // always the closure of the latest render
+
+  const dataScheduler = useFrameScheduler(() => {
+    const canvas = dataCanvasRef.current;
+    if (!canvas) return;
+    const ctx = prepareCanvas(canvas, size);
+    if (!ctx) return;
+
+    const bm = getBasemap(basemap);
+    const useBasemap = showBasemap && bm.id !== 'none';
+
+    paintBackground(ctx, size, bm, useBasemap, theme);
+    if (useBasemap) {
+      paintRasterTiles(ctx, bm, mapCenter, mapZoom, size, tilesRef.current, dataScheduler.schedule);
+    }
+    paintDataLayers(ctx);
   });
 
   useEffect(() => {
@@ -287,12 +302,10 @@ export function MapViewport() {
   useEffect(
     () =>
       registerMapCapture(async (opts) => {
-        const canvas = dataCanvasRef.current;
-        if (!canvas) throw new Error('El mapa no está disponible.');
+        if (!dataCanvasRef.current) throw new Error(t('mapViewport.el_mapa_no_esta_disponible'));
         const st = useStudioStore.getState();
         const bm = getBasemap(st.basemap);
         return renderMapImage({
-          canvas,
           bm,
           useBasemap: st.showBasemap && bm.id !== 'none',
           theme: st.theme,
@@ -300,11 +313,11 @@ export function MapViewport() {
           center: st.mapCenter,
           zoom: st.mapZoom,
           tiles: tilesRef.current,
-          flush: dataScheduler.flush,
+          paintData: (ctx) => paintDataRef.current(ctx),
           opts,
         });
-      }),
-    [dataScheduler]
+      }, () => sizeRef.current),
+    []
   );
 
   // ---- Pointer handling -------------------------------------------------------------------
@@ -463,8 +476,8 @@ export function MapViewport() {
       } catch (err) {
         addToast({
           type: 'error',
-          title: 'Error al importar archivo',
-          message: err instanceof Error ? err.message : 'GeoJSON inválido.',
+          title: t('mapViewport.error_al_importar_archivo'),
+          message: err instanceof Error ? err.message : t('mapViewport.geojson_invalido'),
         });
       }
     }
@@ -490,7 +503,7 @@ export function MapViewport() {
           styleUrl={activeBasemap.styleUrl}
           center={mapCenter}
           zoom={mapZoom}
-          onError={(m) => addToast({ type: 'warning', title: 'Mapa base', message: m })}
+          onError={(m) => addToast({ type: 'warning', title: t('common.mapa_base'), message: m })}
         />
       )}
       <canvas ref={dataCanvasRef} className="absolute inset-0 z-[1] block w-full h-full pointer-events-none" />
@@ -517,18 +530,18 @@ export function MapViewport() {
 
       {activeTool === 'polygon' && polyPoints.length > 0 && (
         <div className="absolute top-3 left-16 px-3 py-1.5 rounded-lg border border-teal-500/40 bg-[#171a21]/95 text-xs text-teal-300 shadow-md flex items-center gap-2 z-10">
-          <span>Haz doble clic o pulsa el primer vértice para cerrar el polígono ({polyPoints.length} vértices).</span>
+          <span>{t('mapViewport.haz_doble_clic_o_pulsa', { polyPointsCount: polyPoints.length })}</span>
           <button type="button" onClick={resetGestures} className="text-zinc-400 hover:text-white">
-            Cancelar
+            {t('common.cancelar')}
           </button>
         </div>
       )}
 
       {simplificationConfig.previewActive && (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg border border-teal-500/40 bg-white/95 dark:bg-[#171a21]/95 text-xs text-zinc-800 dark:text-zinc-100 shadow-lg flex items-center gap-3 z-10 whitespace-nowrap">
-          <span className="text-teal-500 font-medium">Vista previa de simplificación activa</span>
+          <span className="text-teal-500 font-medium">{t('mapViewport.vista_previa_de_simplificacion_activ')}</span>
           <span className="text-zinc-400">·</span>
-          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Naranja: original / Turquesa: simplificado</span>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('mapViewport.naranja_original_turquesa_simplifica')}</span>
         </div>
       )}
 
@@ -559,7 +572,7 @@ export function MapViewport() {
         <div className="absolute inset-0 bg-sky-500/15 backdrop-blur-xs border-2 border-dashed border-sky-400 flex flex-col items-center justify-center z-30 pointer-events-none">
           <Upload className="w-10 h-10 text-sky-400 mb-2" />
           <p className="text-sm font-semibold text-white bg-[#171a21]/90 px-4 py-2 rounded-lg">
-            Suelta archivos GeoJSON o JSON para importarlos como capas
+            {t('mapViewport.suelta_archivos_geojson_o_json')}
           </p>
         </div>
       )}

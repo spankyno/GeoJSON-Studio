@@ -3,12 +3,14 @@ import { Hand, Maximize2, Minus, MousePointerClick, Pentagon, Plus, SquareDashed
 import { useStudioStore } from '../../store/useStudioStore';
 import type { MapTool } from '../../types/gis';
 import { MAX_ZOOM, MIN_ZOOM } from './mapMath';
+import { msg, type MessageKey } from '../../i18n';
+import { useT } from '../../i18n/react';
 
-const TOOLS: Array<{ id: MapTool; label: string; icon: React.ReactNode }> = [
-  { id: 'pan', label: 'Desplazar (H)', icon: <Hand className="w-4 h-4" /> },
-  { id: 'identify', label: 'Identificar / Clic (V)', icon: <MousePointerClick className="w-4 h-4" /> },
-  { id: 'rectangle', label: 'Selección por rectángulo (R)', icon: <SquareDashedMousePointer className="w-4 h-4" /> },
-  { id: 'polygon', label: 'Selección por polígono (P)', icon: <Pentagon className="w-4 h-4" /> },
+const TOOLS: Array<{ id: MapTool; label: MessageKey; icon: React.ReactNode }> = [
+  { id: 'pan', label: msg('mapToolbar.desplazar_h'), icon: <Hand className="w-4 h-4" /> },
+  { id: 'identify', label: msg('mapToolbar.identificar_clic_v'), icon: <MousePointerClick className="w-4 h-4" /> },
+  { id: 'rectangle', label: msg('mapToolbar.seleccion_por_rectangulo_r'), icon: <SquareDashedMousePointer className="w-4 h-4" /> },
+  { id: 'polygon', label: msg('mapToolbar.seleccion_por_poligono_p'), icon: <Pentagon className="w-4 h-4" /> },
 ];
 
 const GROUP =
@@ -22,6 +24,7 @@ interface Props {
 }
 
 export const MapToolbar = memo(function MapToolbar({ onToolChange, onFitAll }: Props) {
+  const { t } = useT();
   const activeTool = useStudioStore((s) => s.activeTool);
   const setActiveTool = useStudioStore((s) => s.setActiveTool);
   const hasSelection = useStudioStore((s) => s.selectedFeatureIds.length > 0);
@@ -43,7 +46,7 @@ export const MapToolbar = memo(function MapToolbar({ onToolChange, onFitAll }: P
               setActiveTool(btn.id);
               onToolChange();
             }}
-            title={btn.label}
+            title={t(btn.label)}
             className={`p-2 rounded-md transition-colors ${
               activeTool === btn.id
                 ? 'bg-[#007AFF] text-white shadow-sm'
@@ -56,13 +59,13 @@ export const MapToolbar = memo(function MapToolbar({ onToolChange, onFitAll }: P
       </div>
 
       <div className={GROUP}>
-        <button type="button" onClick={() => zoomBy(0.8)} title="Acercar zoom" className={ACTION}>
+        <button type="button" onClick={() => zoomBy(0.8)} title={t('mapToolbar.acercar_zoom')} className={ACTION}>
           <Plus className="w-4 h-4" />
         </button>
-        <button type="button" onClick={() => zoomBy(-0.8)} title="Alejar zoom" className={ACTION}>
+        <button type="button" onClick={() => zoomBy(-0.8)} title={t('mapToolbar.alejar_zoom')} className={ACTION}>
           <Minus className="w-4 h-4" />
         </button>
-        <button type="button" onClick={onFitAll} title="Ajustar vista a todos los elementos" className={ACTION}>
+        <button type="button" onClick={onFitAll} title={t('mapToolbar.ajustar_vista_a_todos_los')} className={ACTION}>
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>
@@ -71,7 +74,7 @@ export const MapToolbar = memo(function MapToolbar({ onToolChange, onFitAll }: P
         <button
           type="button"
           onClick={clearSelection}
-          title="Limpiar selección actual"
+          title={t('mapToolbar.limpiar_seleccion_actual')}
           className="flex items-center justify-center p-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 shadow-md transition-colors"
         >
           <X className="w-4 h-4" />

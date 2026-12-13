@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { useT } from '../../i18n/react';
 
 /** Live handle used by the image export to read the rendered basemap. */
 export const vectorBasemapHandle: { map: MapLibreMap | null } = { map: null };
@@ -31,6 +32,7 @@ interface Props {
  * absolute positioning; the inner element (the MapLibre container) only fills it.
  */
 export function VectorBasemap({ styleUrl, center, zoom, onError }: Props) {
+  const { t } = useT();
   const divRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const viewRef = useRef({ center, zoom });
@@ -64,13 +66,13 @@ export function VectorBasemap({ styleUrl, center, zoom, onError }: Props) {
           // Needed to copy the rendered basemap into the exported image
           canvasContextAttributes: { preserveDrawingBuffer: true },
         });
-        map.on('error', (e) => report(e.error?.message ?? 'Error al cargar el mapa vectorial'));
+        map.on('error', (e) => report(e.error?.message ?? t('vectorBasemap.error_al_cargar_el_mapa')));
         mapRef.current = map;
         vectorBasemapHandle.map = map;
         observer = new ResizeObserver(() => map?.resize());
         observer.observe(divRef.current);
       })
-      .catch(() => report('No se pudo cargar el motor de mapas vectoriales.'));
+      .catch(() => report(t('vectorBasemap.no_se_pudo_cargar_el')));
 
     return () => {
       cancelled = true;

@@ -5,6 +5,7 @@
  */
 
 import { GeoFeature, PropertyValue } from '../../types/gis';
+import { t } from '../../i18n';
 
 type TokenType =
   | 'number'
@@ -148,7 +149,7 @@ function tokenize(input: string): Token[] {
           j++;
         }
       }
-      if (j >= len) throw new Error(`Cadena sin cerrar en posición ${i}`);
+      if (j >= len) throw new Error(t('safeEvaluator.cadena_sin_cerrar_en_posicion', { i }));
       tokens.push({ type: 'string', value: str, pos: i });
       i = j + 1;
       continue;
@@ -158,7 +159,7 @@ function tokenize(input: string): Token[] {
       let j = i;
       while (j < len && /[0-9.]/.test(input[j])) j++;
       const num = input.slice(i, j);
-      if (!Number.isFinite(Number(num))) throw new Error(`Número inválido: ${num}`);
+      if (!Number.isFinite(Number(num))) throw new Error(t('safeEvaluator.numero_invalido', { num }));
       tokens.push({ type: 'number', value: num, pos: i });
       i = j;
       continue;
@@ -185,7 +186,7 @@ function tokenize(input: string): Token[] {
       continue;
     }
 
-    throw new Error(`Carácter no permitido en expresión: "${ch}" (pos ${i})`);
+    throw new Error(t('safeEvaluator.caracter_no_permitido_en_expresion', { ch, i }));
   }
 
   tokens.push({ type: 'eof', value: '', pos: i });
@@ -209,9 +210,9 @@ class Parser {
   }
 
   private expect(type: TokenType, value?: string): Token {
-    const t = this.current();
-    if (t.type !== type || (value !== undefined && t.value !== value)) {
-      throw new Error(`Se esperaba ${type}${value ? ` "${value}"` : ''} en pos ${t.pos}, encontrado ${t.type} "${t.value}"`);
+    const tok = this.current();
+    if (tok.type !== type || (value !== undefined && tok.value !== value)) {
+      throw new Error(t('safeEvaluator.se_esperaba_en_pos_encontrado', { type, value: value ? ` "${value}"` : '', pos: tok.pos, type2: tok.type, value2: tok.value }));
     }
     return this.consume();
   }
@@ -219,7 +220,7 @@ class Parser {
   parse(): AstNode {
     const node = this.parseTernary();
     if (this.current().type !== 'eof') {
-      throw new Error(`Tokens residuales en pos ${this.current().pos}`);
+      throw new Error(t('safeEvaluator.tokens_residuales_en_pos', { pos: this.current().pos }));
     }
     return node;
   }
@@ -340,7 +341,7 @@ class Parser {
         }
         this.expect('rparen');
         if (node.type !== 'member') {
-          throw new Error('Solo se permiten llamadas a métodos en lista blanca');
+          throw new Error(t('safeEvaluator.solo_se_permiten_llamadas_a'));
         }
         node = { type: 'call', callee: node, args };
       } else {
@@ -351,34 +352,34 @@ class Parser {
   }
 
   private parsePrimary(): AstNode {
-    const t = this.current();
-    if (t.type === 'number') {
+    const tok = this.current();
+    if (tok.type === 'number') {
       this.consume();
-      return { type: 'literal', value: Number(t.value) };
+      return { type: 'literal', value: Number(tok.value) };
     }
-    if (t.type === 'string') {
+    if (tok.type === 'string') {
       this.consume();
-      return { type: 'literal', value: t.value };
+      return { type: 'literal', value: tok.value };
     }
-    if (t.type === 'boolean') {
+    if (tok.type === 'boolean') {
       this.consume();
-      return { type: 'literal', value: t.value === 'true' };
+      return { type: 'literal', value: tok.value === 'true' };
     }
-    if (t.type === 'null') {
+    if (tok.type === 'null') {
       this.consume();
       return { type: 'literal', value: null };
     }
-    if (t.type === 'ident') {
+    if (tok.type === 'ident') {
       this.consume();
-      return { type: 'identifier', name: t.value };
+      return { type: 'identifier', name: tok.value };
     }
-    if (t.type === 'lparen') {
+    if (tok.type === 'lparen') {
       this.consume();
       const expr = this.parseTernary();
       this.expect('rparen');
       return expr;
     }
-    throw new Error(`Token inesperado: ${t.type} "${t.value}" en pos ${t.pos}`);
+    throw new Error(t('safeEvaluator.token_inesperado_en_pos', { type: tok.type, value: tok.value, pos: tok.pos }));
   }
 }
 
@@ -401,7 +402,7 @@ const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
  */
 function safeGet(obj: Record<string, unknown>, key: string): PropertyValue {
   if (BLOCKED_KEYS.has(key)) {
-    throw new Error(`Acceso a "${key}" no permitido`);
+    throw new Error(t('safeEvaluator.acceso_a_no_permitido', { key }));
   }
   if (obj === (Math as unknown) && ALLOWED_MATH.has(key)) {
     return (Math as unknown as Record<string, PropertyValue>)[key];
@@ -425,7 +426,7 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
         return (feature.properties ?? {}) as unknown as PropertyValue;
       }
       throw new Error(
-        `Identificador no permitido: ${node.name}. Usa feature, properties, index o Math.`
+        t('safeEvaluator.identificador_no_permitido_usa_featu', { name: node.name })
       );
     }
     case 'member': {
@@ -436,7 +437,7 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
         if (typeof obj === 'string' && ALLOWED_STRING_METHODS.has(node.property)) {
           return (obj as any)[node.property].bind(obj);
         }
-        throw new Error(`No se puede acceder a propiedad "${node.property}" en valor primitivo`);
+        throw new Error(t('safeEvaluator.no_se_puede_acceder_a', { property: node.property }));
       }
       return safeGet(obj as Record<string, unknown>, node.property);
     }
@@ -444,39 +445,39 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
       const obj = evaluate(node.object, feature, index);
       const prop = evaluate(node.property, feature, index);
       if (obj === null || obj === undefined) return null;
-      if (typeof obj !== 'object') throw new Error('Acceso indexado inválido');
+      if (typeof obj !== 'object') throw new Error(t('safeEvaluator.acceso_indexado_invalido'));
       return safeGet(obj as Record<string, unknown>, String(prop));
     }
     case 'call': {
-      if (node.callee.type !== 'member') throw new Error('Llamada no permitida');
+      if (node.callee.type !== 'member') throw new Error(t('safeEvaluator.llamada_no_permitida'));
       const obj = evaluate(node.callee.object, feature, index) as unknown;
       const methodName = node.callee.property;
       const args = node.args.map((a) => evaluate(a, feature, index));
 
       // Math object (returned via identifier "Math")
       if (obj === Math || (typeof obj === 'object' && obj !== null && 'abs' in (obj as object) && 'ceil' in (obj as object))) {
-        if (!ALLOWED_MATH.has(methodName)) throw new Error(`Función Math no permitida: ${methodName}`);
+        if (!ALLOWED_MATH.has(methodName)) throw new Error(t('safeEvaluator.funcion_math_no_permitida', { methodName }));
         return (Math as any)[methodName](...args);
       }
       if (typeof obj === 'string') {
         if (!ALLOWED_STRING_METHODS.has(methodName)) {
-          throw new Error(`Método de cadena no permitido: ${methodName}`);
+          throw new Error(t('safeEvaluator.metodo_de_cadena_no_permitido', { methodName }));
         }
         const fn = (obj as any)[methodName];
-        if (typeof fn !== 'function') throw new Error(`Método no disponible: ${methodName}`);
+        if (typeof fn !== 'function') throw new Error(t('safeEvaluator.metodo_no_disponible', { methodName }));
         return fn.apply(obj, args);
       }
       // Optional: geometry helpers
       if (obj && typeof obj === 'object' && methodName === 'type' && 'type' in (obj as object)) {
         return (obj as any).type;
       }
-      throw new Error(`Llamada no permitida: ${methodName}`);
+      throw new Error(t('safeEvaluator.llamada_no_permitida_2', { methodName }));
     }
     case 'unary': {
       const arg = evaluate(node.argument, feature, index);
       if (node.op === '!') return !arg;
       if (node.op === '-') return -Number(arg);
-      throw new Error(`Operador unario no soportado: ${node.op}`);
+      throw new Error(t('safeEvaluator.operador_unario_no_soportado', { op: node.op }));
     }
     case 'binary': {
       // Short-circuit
@@ -521,7 +522,7 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
         case '%':
           return Number(left) % Number(right);
         default:
-          throw new Error(`Operador no soportado: ${node.op}`);
+          throw new Error(t('safeEvaluator.operador_no_soportado', { op: node.op }));
       }
     }
     case 'ternary': {
@@ -542,7 +543,7 @@ export function compileExpression(expression: string): (feature: GeoFeature, ind
     return () => true;
   }
   if (trimmed.length > MAX_EXPRESSION_LENGTH) {
-    throw new Error(`Expresión demasiado larga (máx ${MAX_EXPRESSION_LENGTH} caracteres)`);
+    throw new Error(t('safeEvaluator.expresion_demasiado_larga_max_caract', { MAX_EXPRESSION_LENGTH }));
   }
 
   const tokens = tokenize(trimmed);
@@ -554,7 +555,7 @@ export function compileExpression(expression: string): (feature: GeoFeature, ind
     try {
       const result = evaluate(ast, feature, index);
       if (performance.now() - start > MAX_EVAL_TIME_MS) {
-        throw new Error('Expresión excedió el tiempo máximo de evaluación');
+        throw new Error(t('safeEvaluator.expresion_excedio_el_tiempo_maximo'));
       }
       return result;
     } catch (err) {
@@ -569,7 +570,7 @@ export function safeEvaluateFilter(
 ): { matchingIds: string[]; error?: string } {
   try {
     if (!expression.trim()) {
-      return { matchingIds: [], error: 'Escribe una expresión de filtro.' };
+      return { matchingIds: [], error: t('safeEvaluator.escribe_una_expresion_de_filtro') };
     }
     const fn = compileExpression(expression);
     const matchingIds: string[] = [];
@@ -589,7 +590,7 @@ export function safeEvaluateFilter(
   } catch (err) {
     return {
       matchingIds: [],
-      error: err instanceof Error ? err.message : 'Error de sintaxis en la expresión.',
+      error: err instanceof Error ? err.message : t('safeEvaluator.error_de_sintaxis_en_la'),
     };
   }
 }

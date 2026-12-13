@@ -1,7 +1,10 @@
 import { collectLayerPropertyKeys } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
+import { formatDecimal } from '../../i18n/format';
 
 export function StatsBottomTab() {
+  const { t } = useT();
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const activeLayer = layers.find((l) => l.id === activeLayerId);
@@ -9,7 +12,7 @@ export function StatsBottomTab() {
   if (!activeLayer) {
     return (
       <div className="h-full flex items-center justify-center text-xs text-zinc-400">
-        Selecciona una capa para ver estadísticas detalladas.
+        {t('statsBottom.selecciona_una_capa_para_ver')}
       </div>
     );
   }
@@ -42,19 +45,19 @@ export function StatsBottomTab() {
     <div className="h-full overflow-auto bg-white dark:bg-[#12151b] p-3">
       {numericStats.length === 0 ? (
         <div className="py-8 text-center text-xs text-zinc-400">
-          La capa activa no contiene campos numéricos para análisis estadístico.
+          {t('statsBottom.la_capa_activa_no_contiene')}
         </div>
       ) : (
         <table className="w-full border-collapse text-left text-xs font-mono tabular-nums">
           <thead className="bg-zinc-100 dark:bg-[#1a1e26] text-[11px] text-zinc-600 dark:text-zinc-300">
             <tr>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08]">Campo</th>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">Válidos</th>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">Nulos</th>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">Mínimo</th>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">Máximo</th>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">Media</th>
-              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">Suma</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08]">{t('common.campo')}</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">{t('statsBottom.validos')}</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">{t('statsBottom.nulos')}</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">{t('statsBottom.minimo')}</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">{t('statsBottom.maximo')}</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">{t('statsBottom.media')}</th>
+              <th className="px-3 py-2 border border-zinc-200 dark:border-white/[0.08] text-right">{t('statsBottom.suma')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px]">
@@ -74,16 +77,16 @@ export function StatsBottomTab() {
                   {s.nulls}
                 </td>
                 <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {s.min.toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                  {formatDecimal(s.min, 2)}
                 </td>
                 <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {s.max.toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                  {formatDecimal(s.max, 2)}
                 </td>
                 <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right text-teal-500">
-                  {s.mean.toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                  {formatDecimal(s.mean, 2)}
                 </td>
                 <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {s.sum.toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                  {formatDecimal(s.sum, 2)}
                 </td>
               </tr>
             ))}

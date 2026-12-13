@@ -1,4 +1,5 @@
 import { GeoFeature, PropertyValue } from '../../types/gis';
+import { compareText } from '../../i18n/format';
 
 export type StyleMode = 'single' | 'categorized' | 'graduated';
 export type GraduatedMethod = 'equal-interval' | 'quantile';
@@ -45,7 +46,7 @@ export function uniqueValues(features: GeoFeature[], field: string, limit = 24):
     set.add(String(v));
     if (set.size >= limit) break;
   }
-  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  return Array.from(set).sort((a, b) => compareText(a, b));
 }
 
 export function buildCategorizedStyle(

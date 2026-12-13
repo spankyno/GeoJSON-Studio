@@ -1,3 +1,4 @@
+import { msg, t, type MessageKey } from '../i18n';
 import type { BasemapStyle } from '../types/gis';
 
 /**
@@ -11,6 +12,8 @@ export type BasemapKind = 'canvas' | 'raster' | 'vector';
 export interface BasemapDef {
   id: BasemapStyle;
   label: string;
+  /** Translated name for the basemaps whose name is a Spanish phrase (the rest are product names). */
+  labelKey?: MessageKey;
   kind: BasemapKind;
   /** Light basemaps get dark graticule/labels */
   light: boolean;
@@ -22,11 +25,11 @@ export interface BasemapDef {
   attribution?: string;
   attributionUrl?: string;
   /** Needs a build-time key that is not configured */
-  unavailableReason?: string;
+  unavailableReason?: MessageKey;
 }
 
 const GEOAPIFY_KEY = (import.meta.env.VITE_GEOAPIFY_API_KEY ?? '').trim();
-const geoapifyMissing = GEOAPIFY_KEY ? undefined : 'Falta VITE_GEOAPIFY_API_KEY en la configuración de compilación.';
+const geoapifyMissing = GEOAPIFY_KEY ? undefined : msg('basemaps.falta_clave_geoapify');
 
 const geoapify = (style: string) => (z: number, x: number, y: number) =>
   `https://maps.geoapify.com/v1/tile/${style}/${z}/${x}/${y}.png?apiKey=${encodeURIComponent(GEOAPIFY_KEY)}`;
@@ -37,9 +40,9 @@ const OFM_ATTR = 'OpenFreeMap · © OpenMapTiles · Data from OpenStreetMap';
 const OFM_URL = 'https://openfreemap.org/';
 
 export const BASEMAPS: readonly BasemapDef[] = [
-  { id: 'dark-vector', label: 'Vector Grafito Oscuro', kind: 'canvas', light: false, background: '#11141b' },
-  { id: 'light-vector', label: 'Cartográfico Claro', kind: 'canvas', light: true, background: '#eef2f6' },
-  { id: 'topo-grid', label: 'Retícula Topográfica', kind: 'canvas', light: false, background: '#0d1520' },
+  { id: 'dark-vector', label: 'Vector Grafito Oscuro', labelKey: msg('basemaps.vector_grafito_oscuro'), kind: 'canvas', light: false, background: '#11141b' },
+  { id: 'light-vector', label: 'Cartográfico Claro', labelKey: msg('basemaps.cartografico_claro'), kind: 'canvas', light: true, background: '#eef2f6' },
+  { id: 'topo-grid', label: 'Retícula Topográfica', labelKey: msg('basemaps.reticula_topografica'), kind: 'canvas', light: false, background: '#0d1520' },
   {
     id: 'osm-tiles',
     label: 'OpenStreetMap',
@@ -64,7 +67,7 @@ export const BASEMAPS: readonly BasemapDef[] = [
   },
   {
     id: 'geoapify-positron',
-    label: 'Geoapify · Positron (gris)',
+    label: 'Geoapify · Positron (gris)', labelKey: msg('basemaps.geoapify_positron'),
     kind: 'raster',
     light: true,
     background: '#eef2f6',
@@ -86,7 +89,7 @@ export const BASEMAPS: readonly BasemapDef[] = [
   },
   {
     id: 'openfreemap-liberty',
-    label: 'OpenFreeMap · Liberty (vectorial)',
+    label: 'OpenFreeMap · Liberty (vectorial)', labelKey: msg('basemaps.ofm_liberty'),
     kind: 'vector',
     light: true,
     background: '#eef2f6',
@@ -96,7 +99,7 @@ export const BASEMAPS: readonly BasemapDef[] = [
   },
   {
     id: 'openfreemap-positron',
-    label: 'OpenFreeMap · Positron (vectorial)',
+    label: 'OpenFreeMap · Positron (vectorial)', labelKey: msg('basemaps.ofm_positron'),
     kind: 'vector',
     light: true,
     background: '#eef2f6',
@@ -104,8 +107,13 @@ export const BASEMAPS: readonly BasemapDef[] = [
     attribution: OFM_ATTR,
     attributionUrl: OFM_URL,
   },
-  { id: 'none', label: 'Sin mapa base', kind: 'canvas', light: false },
+  { id: 'none', label: 'Sin mapa base', labelKey: msg('basemaps.sin_mapa_base'), kind: 'canvas', light: false },
 ];
+
+/** Display name in the active language. */
+export function basemapLabel(b: BasemapDef): string {
+  return b.labelKey ? t(b.labelKey) : b.label;
+}
 
 export function getBasemap(id: BasemapStyle): BasemapDef {
   return BASEMAPS.find((b) => b.id === id) ?? BASEMAPS[0];

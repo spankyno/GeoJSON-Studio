@@ -12,8 +12,11 @@ import {
 import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { PropertyValue } from '../../types/gis';
+import { useT } from '../../i18n/react';
+import { compareText } from '../../i18n/format';
 
 export function AttributeTable() {
+  const { t } = useT();
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const selectedFeatureIds = useStudioStore((s) => s.selectedFeatureIds);
@@ -93,8 +96,8 @@ export function AttributeTable() {
           return dir === 'asc' ? av - bv : bv - av;
         }
         return dir === 'asc'
-          ? String(av).localeCompare(String(bv))
-          : String(bv).localeCompare(String(av));
+          ? compareText(av, bv)
+          : compareText(bv, av);
       });
     }
 
@@ -110,7 +113,7 @@ export function AttributeTable() {
   if (!activeLayer) {
     return (
       <div className="h-full flex items-center justify-center text-xs text-zinc-400">
-        Selecciona una capa para visualizar su tabla de atributos.
+        {t('attributeTable.selecciona_una_capa_para_visualizar')}
       </div>
     );
   }
@@ -182,7 +185,7 @@ export function AttributeTable() {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Buscar en atributos..."
+              placeholder={t('attributeTable.buscar_en_atributos')}
               className="pl-7 pr-2.5 py-1 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] text-xs outline-none focus:border-sky-500 w-48 sm:w-60"
             />
           </div>
@@ -199,7 +202,7 @@ export function AttributeTable() {
                 : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.05]'
             }`}
           >
-            Solo seleccionados
+            {t('attributeTable.solo_seleccionados')}
           </button>
 
           {selectedFeatureIds.length > 0 && !activeLayer.locked && (
@@ -209,14 +212,14 @@ export function AttributeTable() {
               className="flex items-center gap-1 px-2 py-1 rounded border border-rose-500/30 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-[11px] font-medium whitespace-nowrap"
             >
               <Trash2 className="w-3 h-3" />
-              <span>Eliminar ({selectedFeatureIds.length})</span>
+              <span>{t('attributeTable.eliminar_n', { count: selectedFeatureIds.length })}</span>
             </button>
           )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums hidden sm:inline">
-            {processedRows.length} registros{useVirtual ? " · virtual" : ""}
+            {t('attributeTable.n_registros', { count: processedRows.length })}{useVirtual ? t('attributeTable.virtual_suffix') : ''}
           </span>
 
           {/* Columns Visibility Popover */}
@@ -227,7 +230,7 @@ export function AttributeTable() {
               className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.05] text-[11px]"
             >
               <Columns3 className="w-3.5 h-3.5" />
-              <span>Columnas</span>
+              <span>{t('attributeTable.columnas')}</span>
             </button>
 
             {colMenuOpen && (
@@ -290,7 +293,7 @@ export function AttributeTable() {
       >
         {pageRows.length === 0 ? (
           <div className="py-10 text-center text-xs text-zinc-400">
-            No hay registros que coincidan con el criterio actual.
+            {t('attributeTable.no_hay_registros_que_coincidan')}
           </div>
         ) : (
           <table className="w-full border-collapse text-left">
@@ -312,11 +315,11 @@ export function AttributeTable() {
                       }
                     }}
                     className="accent-sky-500"
-                    title="Seleccionar todos en esta página"
+                    title={t('attributeTable.seleccionar_todos_en_esta_pagina')}
                   />
                 </th>
                 <th className="w-24 px-2.5 py-2 border-r border-zinc-200/70 dark:border-white/[0.06] whitespace-nowrap">
-                  Geometría
+                  {t('common.geometria')}
                 </th>
                 {visibleColumns.map((col) => {
                   const width = colWidths[col] ?? 135;
@@ -350,12 +353,12 @@ export function AttributeTable() {
                           startResizeColumn(col, e.clientX);
                         }}
                         className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sky-500/60"
-                        title="Arrastrar para ajustar ancho"
+                        title={t('attributeTable.arrastrar_para_ajustar_ancho')}
                       />
                     </th>
                   );
                 })}
-                <th className="w-10 px-2 py-2 text-center">Acción</th>
+                <th className="w-10 px-2 py-2 text-center">{t('attributeTable.accion')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px]">
@@ -410,7 +413,7 @@ export function AttributeTable() {
                               value: val === null || val === undefined ? '' : String(val),
                             });
                           }}
-                          title="Doble clic para editar valor"
+                          title={t('attributeTable.doble_clic_para_editar_valor')}
                           className={`px-2.5 py-1.5 border-r border-zinc-100 dark:border-white/[0.04] font-mono tabular-nums truncate max-w-[260px] ${
                             isNumeric ? 'text-right' : 'text-left'
                           }`}
@@ -450,7 +453,7 @@ export function AttributeTable() {
                         type="button"
                         disabled={activeLayer.locked}
                         onClick={() => deleteFeatureByKey(key)}
-                        title="Eliminar registro"
+                        title={t('common.eliminar_registro')}
                         className="p-1 rounded text-zinc-400 hover:text-rose-500 disabled:opacity-30"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
