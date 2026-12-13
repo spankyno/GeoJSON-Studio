@@ -65,6 +65,8 @@ export interface GeoLayer {
   createdAt: string;
   /** Transient: messages produced while importing (e.g. assumed CRS). Shown once and then dropped. */
   importWarnings?: string[];
+  /** Transient: the CRS was guessed as a UTM zone and must be confirmed by the user. */
+  crsNeedsConfirmation?: boolean;
 }
 
 export type MapTool = 'pan' | 'identify' | 'rectangle' | 'polygon';
@@ -104,6 +106,11 @@ export interface SimplificationConfig {
   preserveTopology: boolean;
   preserveBorders: boolean;
   previewActive: boolean;
+  /**
+   * Metres. Before simplifying topologically, snap vertices closer than this to each other so
+   * neighbours that differ by rounding noise share exactly the same border. 0 / undefined = off.
+   */
+  snapTolerance?: number;
 }
 
 export interface SimplificationMetrics {
@@ -113,6 +120,8 @@ export interface SimplificationMetrics {
   originalBytes: number;
   estimatedBytes: number;
   reductionPercent: number;
+  /** Vertices moved by the snap step (only present when snapping was on). */
+  snappedVertices?: number;
 }
 
 export type CleaningOperationId =
@@ -143,7 +152,7 @@ export interface CleaningPreviewResult {
   details: string[];
 }
 
-export type ExportFormat = 'geojson' | 'topojson' | 'csv' | 'svg' | 'png' | 'jpg';
+export type ExportFormat = 'geojson' | 'topojson' | 'csv' | 'svg' | 'kml' | 'gpx' | 'png' | 'jpg';
 /** Image exports render the current map view (basemap included) instead of serialising data. */
 export const IMAGE_FORMATS: readonly ExportFormat[] = ['png', 'jpg'];
 export type ExportScope = 'all' | 'active' | 'selected' | 'filtered';

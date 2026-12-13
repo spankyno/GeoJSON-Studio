@@ -1,32 +1,16 @@
 import Papa from 'papaparse';
 import { feature as topoFeature } from 'topojson-client';
-import { topology as buildTopology } from 'topojson-server';
 import { newLayerId } from '../core/ids';
 import { LAYER_PALETTE } from '../data/demoGeoJSON';
-import { detectCrs, normalizeCrs, transformCoords as crsTransformCoords } from '../core/projections/crs';
+import { detectCrs, normalizeCrs } from '../core/projections/crs';
+import { WGS84 } from '../core/export/formatRules';
+import { generateExportContent, toWkt } from '../core/export/generate';
+import { featuresFromXml, type XmlParser } from '../core/import/kmlGpx';
 import { ExportOptions, GeoFeature, GeoLayer } from '../types/gis';
 import { geospatialService } from './geospatialService';
-
-const PROJECT_STORAGE_KEY = 'geojson_studio_project_v1';
-
-export interface SavedProjectPayload {
-  projectName: string;
-  crs: string;
-  savedAt: string;
-  layers: GeoLayer[];
-}
+import { t } from '../i18n';
 
 
-function roundCoords(coords: unknown, precision: number): unknown {
-  if (typeof coords === 'number') {
-    const factor = Math.pow(10, precision);
-    return Math.round(coords * factor) / factor;
-  }
-  if (Array.isArray(coords)) {
-    return coords.map((item) => roundCoords(item, precision));
-  }
-  return coords;
-}
 
 /**
  * TopoJSON -> GeoJSON features using topojson-client, which correctly handles
@@ -63,41 +47,6 @@ export function featuresFromTopoJSON(topology: Record<string, unknown>): GeoFeat
 // WKT
 // ---------------------------------------------------------------------------
 
-export function toWkt(geometry: GeoFeature['geometry']): string {
-  if (!geometry) return '';
-  const pos = (p: number[]) => p.join(' ');
-  const line = (l: number[][]) => `(${l.map(pos).join(', ')})`;
-  const poly = (rings: number[][][]) => `(${rings.map(line).join(', ')})`;
-  const c = geometry.coordinates as never;
-  const isEmpty = !geometry.coordinates || (Array.isArray(c) && (c as unknown[]).length === 0);
-
-  switch (geometry.type) {
-    case 'Point':
-      return isEmpty ? 'POINT EMPTY' : `POINT (${pos(c as number[])})`;
-    case 'LineString':
-      return isEmpty ? 'LINESTRING EMPTY' : `LINESTRING ${line(c as number[][])}`;
-    case 'Polygon':
-      return isEmpty ? 'POLYGON EMPTY' : `POLYGON ${poly(c as number[][][])}`;
-    case 'MultiPoint':
-      return isEmpty
-        ? 'MULTIPOINT EMPTY'
-        : `MULTIPOINT (${(c as number[][]).map((p) => `(${pos(p)})`).join(', ')})`;
-    case 'MultiLineString':
-      return isEmpty
-        ? 'MULTILINESTRING EMPTY'
-        : `MULTILINESTRING (${(c as number[][][]).map(line).join(', ')})`;
-    case 'MultiPolygon':
-      return isEmpty
-        ? 'MULTIPOLYGON EMPTY'
-        : `MULTIPOLYGON (${(c as number[][][][]).map(poly).join(', ')})`;
-    case 'GeometryCollection': {
-      const parts = (geometry.geometries ?? []).map((g) => toWkt(g)).filter(Boolean);
-      return parts.length ? `GEOMETRYCOLLECTION (${parts.join(', ')})` : 'GEOMETRYCOLLECTION EMPTY';
-    }
-    default:
-      return '';
-  }
-}
 
 type WktTree = number[] | WktTree[];
 
@@ -226,7 +175,12 @@ const LAT_ALIASES = new Set([
 ]);
 const WKT_ALIASES = new Set(['wkt', 'geom', 'geometry', 'the_geom', 'shape', 'wkb', 'geo']);
 
+export { toWkt };
+
 export const fileService = {
+  /** See `core/export/generate`. */
+  generateExportContent,
+
   /** Parse CSV with auto delimiter, quoted fields, lon/lat or WKT. */
   async parseCsvFiles(files: FileList | File[], existingLayerCount = 0): Promise<GeoLayer[]> {
     const imported: GeoLayer[] = [];
@@ -243,7 +197,7 @@ export const fileService = {
       });
       const rows = parsedCsv.data.map((r) => r.map((c) => String(c ?? '').trim()));
       if (rows.length < 2) {
-        throw new Error(`CSV "${file.name}" vacío o sin filas de datos.`);
+        throw new Error(t('file.csv_vacio_o_sin_filas', { name: file.name }));
       }
 
       const delimiter = parsedCsv.meta.delimiter || ',';
@@ -266,7 +220,7 @@ export const fileService = {
 
       if (lonIdx < 0 && latIdx < 0 && wktIdx < 0) {
         throw new Error(
-          `CSV "${file.name}": no se detectaron columnas de coordenadas (lon/lat, x/y o WKT). Cabeceras: ${headers.join(', ')}. Separador: ${delimiter === '\t' ? 'TAB' : delimiter}`
+          t('file.csv_no_se_detectaron_columnas', { name: file.name, headers: headers.join(', '), value: delimiter === '\t' ? 'TAB' : delimiter })
         );
       }
 
@@ -311,7 +265,7 @@ export const fileService = {
       }
 
       if (features.length === 0) {
-        throw new Error(`CSV "${file.name}": ninguna fila válida (${skipped} omitidas).`);
+        throw new Error(t('file.csv_ninguna_fila_valida_omitidas', { name: file.name, skipped }));
       }
 
       const layerName = file.name.replace(/\.csv$/i, '');
@@ -325,6 +279,7 @@ export const fileService = {
         opacity: 0.7,
         crs: csvCrs.crs,
         importWarnings: csvCrs.warning ? [csvCrs.warning] : undefined,
+        crsNeedsConfirmation: csvCrs.needsConfirmation || undefined,
         features,
         geometryType: geospatialService.inferGeometryCategory(features),
         sourceFileName: file.name,
@@ -334,14 +289,50 @@ export const fileService = {
     return imported;
   },
 
-  async parseImportFiles(files: FileList | File[], existingLayerCount = 0): Promise<GeoLayer[]> {
+  async parseImportFiles(files: FileList | File[], existingLayerCount = 0, xmlParser?: XmlParser): Promise<GeoLayer[]> {
     const list = Array.from(files);
-    const csv = list.filter((f) => /\.csv$/i.test(f.name) || f.type.includes('csv'));
-    const json = list.filter((f) => !csv.includes(f));
+    const kmz = list.find((f) => /\.kmz$/i.test(f.name));
+    if (kmz) {
+      throw new Error(t('file.es_un_kmz_kml_comprimido', { name: kmz.name }));
+    }
+    const isCsv = (f: File) => /\.csv$/i.test(f.name) || f.type.includes('csv');
+    const isKml = (f: File) => /\.kml$/i.test(f.name) || f.type === 'application/vnd.google-earth.kml+xml';
+    const isGpx = (f: File) => /\.gpx$/i.test(f.name) || f.type === 'application/gpx+xml';
+    const csv = list.filter(isCsv);
+    const xml = list.filter((f) => !isCsv(f) && (isKml(f) || isGpx(f)));
+    const json = list.filter((f) => !csv.includes(f) && !xml.includes(f));
     const layers: GeoLayer[] = [];
     if (json.length) layers.push(...(await this.parseGeoJsonFiles(json, existingLayerCount)));
+    if (xml.length) layers.push(...(await this.parseXmlGeoFiles(xml, existingLayerCount + layers.length, xmlParser)));
     if (csv.length) layers.push(...(await this.parseCsvFiles(csv, existingLayerCount + layers.length)));
     return layers;
+  },
+
+  /** KML and GPX files (always WGS84). */
+  async parseXmlGeoFiles(files: FileList | File[], existingLayerCount = 0, xmlParser?: XmlParser): Promise<GeoLayer[]> {
+    const imported: GeoLayer[] = [];
+    const fileArr = Array.from(files);
+    for (let i = 0; i < fileArr.length; i++) {
+      const file = fileArr[i];
+      const kind = /\.gpx$/i.test(file.name) || file.type === 'application/gpx+xml' ? 'gpx' : 'kml';
+      const { features, warnings } = await featuresFromXml(await file.text(), kind, file.name, xmlParser);
+      if (features.length === 0) throw new Error(t('file.el_archivo_no_contiene_ningun', { name: file.name }));
+      imported.push({
+        id: newLayerId(),
+        name: file.name.replace(/\.(kml|gpx)$/i, ''),
+        visible: true,
+        locked: false,
+        color: LAYER_PALETTE[(existingLayerCount + i) % LAYER_PALETTE.length],
+        opacity: 0.7,
+        crs: WGS84,
+        importWarnings: warnings.length ? warnings : undefined,
+        features,
+        geometryType: geospatialService.inferGeometryCategory(features),
+        sourceFileName: file.name,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return imported;
   },
 
   async parseGeoJsonFiles(files: FileList | File[], existingLayerCount = 0): Promise<GeoLayer[]> {
@@ -355,7 +346,7 @@ export const fileService = {
       try {
         parsed = JSON.parse(text);
       } catch {
-        throw new Error(`El archivo "${file.name}" no es JSON válido.`);
+        throw new Error(t('file.el_archivo_no_es_json', { name: file.name }));
       }
 
       const data = parsed as Record<string, unknown>;
@@ -390,7 +381,7 @@ export const fileService = {
         });
       } else {
         throw new Error(
-          `El archivo "${file.name}" no contiene GeoJSON, TopoJSON ni geometría reconocible.`
+          t('file.el_archivo_no_contiene_geojson', { name: file.name })
         );
       }
 
@@ -418,6 +409,7 @@ export const fileService = {
         opacity: 0.7,
         crs: crsGuess.crs,
         importWarnings: crsGuess.warning ? [crsGuess.warning] : undefined,
+        crsNeedsConfirmation: crsGuess.needsConfirmation || undefined,
         features: normalizedFeatures,
         geometryType: geospatialService.inferGeometryCategory(normalizedFeatures),
         sourceFileName: file.name,
@@ -428,208 +420,6 @@ export const fileService = {
     return imported;
   },
 
-  /** Returns false when the browser refuses the write (quota exceeded, private mode...). */
-  saveProjectLocally(payload: SavedProjectPayload): boolean {
-    try {
-      localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(payload));
-      return true;
-    } catch {
-      return false;
-    }
-  },
-
-  loadProjectLocally(): SavedProjectPayload | null {
-    try {
-      const raw = localStorage.getItem(PROJECT_STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw) as SavedProjectPayload;
-    } catch {
-      return null;
-    }
-  },
-
-  generateExportContent(features: GeoFeature[], options: ExportOptions): { content: string; mimeType: string; ext: string } {
-    // The coordinates are expressed in the layer's own CRS, not necessarily WGS84.
-    const sourceCrs = normalizeCrs(options.sourceCrs || 'EPSG:4326');
-    const targetCrs = normalizeCrs(options.crs || sourceCrs);
-    const filteredPropsFeatures = features.map((f) => {
-      const nextProps: Record<string, unknown> = {};
-      if (options.selectedProperties.length === 0) {
-        Object.assign(nextProps, f.properties);
-      } else {
-        for (const key of options.selectedProperties) {
-          if (f.properties && key in f.properties) {
-            nextProps[key] = f.properties[key];
-          }
-        }
-      }
-      let coords = f.geometry?.coordinates;
-      if (coords != null) {
-        coords = crsTransformCoords(coords, sourceCrs, targetCrs);
-        coords = roundCoords(coords, options.precision);
-      }
-      return {
-        type: 'Feature' as const,
-        id: f.id,
-        properties: nextProps,
-        geometry: f.geometry
-          ? {
-              ...f.geometry,
-              coordinates: coords,
-            }
-          : null,
-      };
-    });
-
-    switch (options.format) {
-      case 'geojson': {
-        const fc = {
-          type: 'FeatureCollection',
-          name: options.fileName,
-          crs: { type: 'name', properties: { name: options.crs } },
-          features: filteredPropsFeatures,
-        };
-        return {
-          content: options.minify ? JSON.stringify(fc) : JSON.stringify(fc, null, 2),
-          mimeType: 'application/geo+json',
-          ext: 'geojson',
-        };
-      }
-      case 'topojson': {
-        // topojson-server builds a proper Topology: shared arcs between neighbours,
-        // a bbox computed from the exported (reprojected) coordinates and valid null geometries.
-        const objectName = options.fileName || 'layer';
-        const topology = buildTopology({
-          [objectName]: {
-            type: 'FeatureCollection',
-            features: filteredPropsFeatures,
-          },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
-        return {
-          content: options.minify ? JSON.stringify(topology) : JSON.stringify(topology, null, 2),
-          mimeType: 'application/json',
-          ext: 'topojson',
-        };
-      }
-      case 'csv': {
-        const cols = Array.from(
-          new Set(filteredPropsFeatures.flatMap((f) => Object.keys(f.properties ?? {})))
-        );
-        const escape = (v: unknown): string => {
-          if (v === null || v === undefined) return '';
-          const s = String(v).replace(/"/g, '""');
-          return /[",\n\r]/.test(s) ? `"${s}"` : s;
-        };
-        const header = [...cols, 'geometry_type', 'wkt'].map(escape).join(',');
-        const lines = filteredPropsFeatures.map((f) => {
-          const vals = cols.map((c) => escape(f.properties?.[c]));
-          vals.push(escape(f.geometry?.type ?? 'None'));
-          vals.push(escape(toWkt(f.geometry as GeoFeature['geometry'])));
-          return vals.join(',');
-        });
-        return {
-          content: '\uFEFF' + [header, ...lines].join('\n'), // BOM for Excel UTF-8
-          mimeType: 'text/csv;charset=utf-8',
-          ext: 'csv',
-        };
-      }
-      case 'svg': {
-        const bbox =
-          geospatialService.computeBoundingBox(filteredPropsFeatures as unknown as GeoFeature[]) ?? [-3.8, 40.35, -3.6, 40.5];
-        const [minX, minY, maxX, maxY] = bbox;
-        const w = 800;
-        const h = 600;
-        const dx = maxX - minX || 1;
-        const dy = maxY - minY || 1;
-        const project = (x: number, y: number): [number, number] => [
-          ((x - minX) / dx) * (w - 40) + 20,
-          h - (((y - minY) / dy) * (h - 40) + 20),
-        ];
-
-        const svgElements = filteredPropsFeatures
-          .map((f) => {
-            if (!f.geometry) return '';
-            if (f.geometry.type === 'Point') {
-              const [px, py] = project(
-                (f.geometry.coordinates as number[])[0],
-                (f.geometry.coordinates as number[])[1]
-              );
-              return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4" fill="#0ea5e9" />`;
-            }
-            if (f.geometry.type === 'LineString') {
-              const pts = (f.geometry.coordinates as number[][])
-                .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(','))
-                .join(' ');
-              return `<polyline points="${pts}" fill="none" stroke="#14b8a6" stroke-width="2" />`;
-            }
-            if (f.geometry.type === 'Polygon') {
-              const rings = f.geometry.coordinates as number[][][];
-              const d = rings
-                .map(
-                  (ring) =>
-                    'M ' +
-                    ring
-                      .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(' '))
-                      .join(' L ') +
-                    ' Z'
-                )
-                .join(' ');
-              return `<path d="${d}" fill="#0ea5e9" fill-opacity="0.35" stroke="#0ea5e9" stroke-width="1.5" />`;
-            }
-            if (f.geometry.type === 'MultiLineString') {
-              return (f.geometry.coordinates as number[][][])
-                .map((line) => {
-                  const pts = line
-                    .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(','))
-                    .join(' ');
-                  return `<polyline points="${pts}" fill="none" stroke="#14b8a6" stroke-width="2" />`;
-                })
-                .join('\n  ');
-            }
-            if (f.geometry.type === 'MultiPolygon') {
-              return (f.geometry.coordinates as number[][][][])
-                .map((poly) => {
-                  const d = poly
-                    .map(
-                      (ring) =>
-                        'M ' +
-                        ring
-                          .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(' '))
-                          .join(' L ') +
-                        ' Z'
-                    )
-                    .join(' ');
-                  return `<path d="${d}" fill="#0ea5e9" fill-opacity="0.35" stroke="#0ea5e9" stroke-width="1.5" />`;
-                })
-                .join('\n  ');
-            }
-            if (f.geometry.type === 'MultiPoint') {
-              return (f.geometry.coordinates as number[][])
-                .map(([x, y]) => {
-                  const [px, py] = project(x, y);
-                  return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4" fill="#0ea5e9" />`;
-                })
-                .join('\n  ');
-            }
-            return '';
-          })
-          .join('\n  ');
-
-        return {
-          content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n  <rect width="100%" height="100%" fill="#111317" />\n  ${svgElements}\n</svg>`,
-          mimeType: 'image/svg+xml',
-          ext: 'svg',
-        };
-      }
-      case 'png':
-      case 'jpg':
-        // Rendered from the map canvas (see services/mapCapture.ts), never from data
-        throw new Error('Los formatos de imagen se generan desde la vista del mapa.');
-
-
-    }
-  },
 
   triggerDownload(content: string, filename: string, mimeType: string) {
     this.triggerDownloadBlob(new Blob([content], { type: mimeType }), filename);

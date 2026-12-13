@@ -11,6 +11,11 @@ import {
   SimplificationMetrics,
 } from '../types/gis';
 import { getMetricFrame, distanceM, areaToM2, type MetricFrame } from '../core/projections/frame';
+import { perpendicularDistance, simplifyFeaturesDetailed } from '../core/geometry/simplify';
+import { findOverlappingLinePairs } from '../core/geometry/lineOverlap';
+import { partsToGeometry, polygonalParts, sharedBoundaryM, unionPair, type MultiPolygonCoords } from '../core/geometry/polygonOps';
+import { t } from '../i18n';
+import { formatInteger, formatNumber } from '../i18n/format';
 
 /**
  * Decoupled TypeScript contract for the Geospatial Engine (Phase 2 ready for Turf.js / TopoJSON / GEOS).
@@ -43,12 +48,27 @@ export interface IGeospatialEngine {
     params: CleaningParams,
     crs?: string
   ): GeoFeature[];
+  /** Like applyCleaning, plus a report: `notes` (what happened) and `warnings` (what the user should know). */
+  applyCleaningDetailed(
+    features: GeoFeature[],
+    operationId: CleaningOperationId,
+    params: CleaningParams,
+    crs?: string
+  ): CleaningReport;
   /** Point and tolerance are expressed in the same CRS as the feature coordinates. */
   hitTestPoint(feature: GeoFeature, x: number, y: number, tolerance: number): boolean;
   intersectsBBox(feature: GeoFeature, bbox: [number, number, number, number]): boolean;
   intersectsPolygon(feature: GeoFeature, ring: Position[]): boolean;
   computeCentroid(geometry: GeoGeometry | null): [number, number] | null;
   formatBytes(bytes: number): string;
+}
+
+export interface CleaningReport {
+  features: GeoFeature[];
+  /** Neutral facts about what the operation did. */
+  notes: string[];
+  /** Things the user should look at (e.g. data that was dropped). */
+  warnings: string[];
 }
 
 export function getFeatureKey(feature: GeoFeature, fallbackIndex?: number): string {
@@ -97,232 +117,171 @@ function extractPositions(geometry: GeoGeometry | null, out: Position[] = []): P
   return out;
 }
 
-/**
- * All distances/areas below are computed on coordinates scaled to metres with a MetricFrame,
- * so tolerances are metres whatever the layer CRS (degrees, UTM, Web Mercator...).
- * Vertices are never modified, only selected.
- */
-function perpendicularDistance(pt: Position, a: Position, b: Position, f: MetricFrame): number {
-  const dx = (b[0] - a[0]) * f.sx;
-  const dy = (b[1] - a[1]) * f.sy;
-  const px = (pt[0] - a[0]) * f.sx;
-  const py = (pt[1] - a[1]) * f.sy;
-  if (dx === 0 && dy === 0) return Math.hypot(px, py);
-  const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(px - t * dx, py - t * dy);
-}
-
-function douglasPeucker(points: Position[], tolerance: number, f: MetricFrame): Position[] {
-  if (points.length <= 2 || tolerance <= 0) return points;
-  let maxDist = 0;
-  let index = 0;
-  const end = points.length - 1;
-  for (let i = 1; i < end; i++) {
-    const d = perpendicularDistance(points[i], points[0], points[end], f);
-    if (d > maxDist) {
-      maxDist = d;
-      index = i;
-    }
-  }
-  if (maxDist > tolerance) {
-    const left = douglasPeucker(points.slice(0, index + 1), tolerance, f);
-    const right = douglasPeucker(points.slice(index), tolerance, f);
-    return [...left.slice(0, -1), ...right];
-  }
-  return [points[0], points[end]];
-}
-
-/** Effective triangle area in m² for Visvalingam-Whyatt. */
-function triangleArea(a: Position, b: Position, c: Position, f: MetricFrame): number {
-  const raw = Math.abs((a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])) / 2);
-  return raw * f.sx * f.sy;
-}
-
-/**
- * Visvalingam-Whyatt simplification.
- * Removes vertices with the smallest effective area until the remaining ones exceed
- * `areaThreshold` (m²).
- */
-function visvalingamWhyatt(points: Position[], areaThreshold: number, minPoints: number, f: MetricFrame): Position[] {
-  if (points.length <= minPoints || areaThreshold <= 0) return points.slice();
-
-  const pts = points.map((p) => [p[0], p[1]] as Position);
-  const n = pts.length;
-  const areas: number[] = new Array(n).fill(Infinity);
-  for (let i = 1; i < n - 1; i++) {
-    areas[i] = triangleArea(pts[i - 1], pts[i], pts[i + 1], f);
-  }
-
-  // Simple iterative removal (O(n²) – acceptable for typical GIS rings)
-  let remaining = n;
-  while (remaining > minPoints) {
-    let minArea = Infinity;
-    let minIdx = -1;
-    for (let i = 1; i < pts.length - 1; i++) {
-      if (areas[i] < minArea) {
-        minArea = areas[i];
-        minIdx = i;
+/** Bounding box of polygonal parts. */
+function partsBBox(parts: MultiPolygonCoords): [number, number, number, number] {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const poly of parts) {
+    for (const ring of poly) {
+      for (const p of ring) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
       }
     }
-    if (minIdx < 0 || minArea >= areaThreshold) break;
-
-    pts.splice(minIdx, 1);
-    areas.splice(minIdx, 1);
-    remaining--;
-
-    if (minIdx - 1 >= 1 && minIdx - 1 < pts.length - 1) {
-      areas[minIdx - 1] = triangleArea(pts[minIdx - 2], pts[minIdx - 1], pts[minIdx], f);
-    }
-    if (minIdx >= 1 && minIdx < pts.length - 1) {
-      areas[minIdx] = triangleArea(pts[minIdx - 1], pts[minIdx], pts[minIdx + 1], f);
-    }
   }
-
-  return pts;
+  return [minX, minY, maxX, maxY];
 }
 
-function coordKey(p: Position): string {
+function bboxesTouch(a: [number, number, number, number], b: [number, number, number, number]): boolean {
+  return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+}
+
+/** Rings of a Polygon / MultiPolygon as a flat list (closed rings only matter for validity checks). */
+function allRings(geom: GeoGeometry | null): Position[][] {
+  const parts = polygonalParts(geom);
+  return parts ? parts.flat() : [];
+}
+
+function isClosedRing(ring: Position[]): boolean {
+  const a = ring[0];
+  const b = ring[ring.length - 1];
+  return !!a && !!b && a[0] === b[0] && a[1] === b[1];
+}
+
+/** True when a vertex (other than the closing one) is repeated at a non-adjacent position. */
+function hasRepeatedVertex(points: Position[], closing: boolean): boolean {
+  const n = closing && isClosedRing(points) ? points.length - 1 : points.length;
+  const seen = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const k = coordKeyOf(points[i]);
+    const first = seen.get(k);
+    if (first !== undefined && i - first > 1) return true;
+    seen.set(k, i);
+  }
+  return false;
+}
+
+/** Key that two features share when they are duplicates under the chosen criteria (null = never). */
+function duplicateKey(f: GeoFeature, params: CleaningParams): string | null {
+  const useGeometry = params.duplicateCheckGeometry;
+  const useAttributes = params.duplicateCheckAttributes;
+  if (!useGeometry && !useAttributes) return null;
+  // Features without geometry are "empty", not duplicates of each other (see remove-empty)
+  if (useGeometry && !f.geometry) return null;
+  const attrs = useAttributes
+    ? JSON.stringify(Object.entries(f.properties ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : '';
+  return `${useGeometry ? JSON.stringify(f.geometry) : ''}\u0001${attrs}`;
+}
+
+function coordKeyOf(p: Position): string {
   return `${p[0].toFixed(7)},${p[1].toFixed(7)}`;
 }
 
-/** Build set of vertices shared by 2+ features (approximate topology anchors). */
-function buildSharedVertexKeys(features: GeoFeature[]): Set<string> {
-  const counts = new Map<string, number>();
-  const visit = (c: unknown): void => {
-    if (!Array.isArray(c)) return;
-    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
-      const k = coordKey(c as Position);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-      return;
-    }
-    for (const x of c) visit(x);
-  };
-  for (const f of features) {
-    if (f.geometry?.coordinates) visit(f.geometry.coordinates);
-  }
-  const shared = new Set<string>();
-  for (const [k, n] of counts) {
-    if (n >= 2) shared.add(k);
-  }
-  return shared;
-}
-
-function douglasPeuckerAnchored(
-  points: Position[],
-  tolerance: number,
-  locked: Set<string>,
-  f: MetricFrame
-): Position[] {
-  if (points.length <= 2 || tolerance <= 0) return points;
-
-  // Split at locked interior vertices so each segment simplifies independently
-  const anchors: number[] = [0];
-  for (let i = 1; i < points.length - 1; i++) {
-    if (locked.has(coordKey(points[i]))) anchors.push(i);
-  }
-  anchors.push(points.length - 1);
-
-  if (anchors.length === 2) {
-    return douglasPeucker(points, tolerance, f);
-  }
-
+/** Drops the later copy of every repeated vertex (keeps the closing vertex of a ring). */
+function dropRepeatedVertices(points: Position[], closing: boolean): Position[] {
+  const wasClosed = closing && isClosedRing(points);
+  const body = wasClosed ? points.slice(0, -1) : points;
+  const seen = new Set<string>();
   const out: Position[] = [];
-  for (let a = 0; a < anchors.length - 1; a++) {
-    const slice = points.slice(anchors[a], anchors[a + 1] + 1);
-    const simplified = douglasPeucker(slice, tolerance, f);
-    if (a === 0) out.push(...simplified);
-    else out.push(...simplified.slice(1));
+  for (const p of body) {
+    const k = coordKeyOf(p);
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(p);
+    }
   }
+  if (wasClosed) out.push([out[0][0], out[0][1]]);
   return out;
 }
 
-function simplifyRing(
-  ring: Position[],
-  tolerance: number,
-  isClosedPolygon: boolean,
-  algorithm: 'douglas-peucker' | 'visvalingam-whyatt',
-  locked: Set<string>,
-  f: MetricFrame
-): Position[] {
-  const minPts = isClosedPolygon ? 4 : 2;
-  if (ring.length <= minPts) return ring;
+/**
+ * Merge each sliver polygon into the neighbour it shares the longest border with, by a real
+ * polygon union (the neighbour grows by the sliver's area). Slivers that only touch other slivers
+ * are merged in later rounds, once their neighbour has been absorbed. A sliver that touches no
+ * kept polygon is removed (there is nothing to merge it into).
+ */
+function mergeSliversIntoNeighbours(
+  features: GeoFeature[],
+  affectedSet: Set<string>,
+  frame: MetricFrame
+): { features: GeoFeature[]; mergedIds: string[]; removedIds: string[] } {
+  const kept: GeoFeature[] = [];
+  const mergedIds: string[] = [];
+  const removedIds: string[] = [];
+  let pending: GeoFeature[] = [];
+  features.forEach((f, idx) => {
+    if (affectedSet.has(getFeatureKey(f, idx))) pending.push(f);
+    else kept.push(f);
+  });
 
-  let simplified: Position[];
-  if (algorithm === 'visvalingam-whyatt') {
-    const areaThresh = tolerance * tolerance * 0.5; // m²
-    simplified = visvalingamWhyatt(ring, areaThresh, minPts, f);
-    // Re-inject locked vertices that were dropped
-    if (locked.size > 0) {
-      const kept = new Set(simplified.map(coordKey));
-      for (let i = 1; i < ring.length - 1; i++) {
-        const k = coordKey(ring[i]);
-        if (locked.has(k) && !kept.has(k)) {
-          simplified.splice(Math.min(i, simplified.length - 1), 0, ring[i]);
-          kept.add(k);
+  const MIN_SHARED_M = 1e-3;
+  const boxes = new Map<number, [number, number, number, number]>();
+  const boxOf = (i: number): [number, number, number, number] | null => {
+    const hit = boxes.get(i);
+    if (hit) return hit;
+    const parts = polygonalParts(kept[i].geometry);
+    if (!parts) return null;
+    const b = partsBBox(parts);
+    boxes.set(i, b);
+    return b;
+  };
+
+  let progress = true;
+  while (pending.length > 0 && progress) {
+    progress = false;
+    const still: GeoFeature[] = [];
+    for (const sliver of pending) {
+      const sp = polygonalParts(sliver.geometry);
+      if (!sp) {
+        removedIds.push(String(sliver.id ?? sliver.properties?.id ?? '?'));
+        continue; // not polygonal: nothing to merge
+      }
+      const sb = partsBBox(sp);
+      let best = -1;
+      let bestLen = MIN_SHARED_M;
+      for (let i = 0; i < kept.length; i++) {
+        const kb = boxOf(i);
+        if (!kb || !bboxesTouch(sb, kb)) continue;
+        try {
+          const len = sharedBoundaryM(sp, polygonalParts(kept[i].geometry)!, frame);
+          if (len > bestLen) {
+            bestLen = len;
+            best = i;
+          }
+        } catch {
+          /* malformed neighbour: skip it */
         }
       }
-    }
-  } else if (locked.size > 0) {
-    simplified = douglasPeuckerAnchored(ring, tolerance, locked, f);
-  } else {
-    simplified = douglasPeucker(ring, tolerance, f);
-  }
-
-  if (isClosedPolygon && simplified.length < 4) {
-    return ring.slice(0, Math.min(4, ring.length));
-  }
-  if (isClosedPolygon && simplified.length >= 4) {
-    const first = simplified[0];
-    const last = simplified[simplified.length - 1];
-    if (first[0] !== last[0] || first[1] !== last[1]) {
-      simplified = [...simplified, [first[0], first[1]]];
-    }
-  }
-  return simplified;
-}
-
-function simplifyGeometry(
-  geometry: GeoGeometry | null,
-  config: SimplificationConfig,
-  locked: Set<string>,
-  f: MetricFrame
-): GeoGeometry | null {
-  if (!geometry) return null;
-  const algo = config.algorithm;
-  const tol = config.tolerance; // metres
-
-  switch (geometry.type) {
-    case 'Point':
-    case 'MultiPoint':
-      return geometry;
-    case 'LineString': {
-      const coords = geometry.coordinates as Position[];
-      return { ...geometry, coordinates: simplifyRing(coords, tol, false, algo, locked, f) };
-    }
-    case 'MultiLineString': {
-      const lines = geometry.coordinates as Position[][];
-      return { ...geometry, coordinates: lines.map((l) => simplifyRing(l, tol, false, algo, locked, f)) };
-    }
-    case 'Polygon': {
-      const rings = geometry.coordinates as Position[][];
-      return { ...geometry, coordinates: rings.map((r) => simplifyRing(r, tol, true, algo, locked, f)) };
-    }
-    case 'MultiPolygon': {
-      const polys = geometry.coordinates as Position[][][];
-      return {
-        ...geometry,
-        coordinates: polys.map((p) => p.map((r) => simplifyRing(r, tol, true, algo, locked, f))),
+      if (best < 0) {
+        still.push(sliver);
+        continue;
+      }
+      const target = kept[best];
+      const merged = unionPair(polygonalParts(target.geometry)!, sp);
+      const mergedFrom = String(sliver.properties?.name ?? sliver.id ?? 'sliver');
+      kept[best] = {
+        ...target,
+        geometry: partsToGeometry(merged, target.geometry?.type === 'Polygon') ?? target.geometry,
+        properties: {
+          ...target.properties,
+          _merged_slivers: String(target.properties?._merged_slivers ?? '')
+            .split(',')
+            .filter(Boolean)
+            .concat(mergedFrom)
+            .join(','),
+        },
       };
+      boxes.delete(best);
+      mergedIds.push(mergedFrom);
+      progress = true;
     }
-    case 'GeometryCollection': {
-      return {
-        ...geometry,
-        geometries: (geometry.geometries ?? []).map((g) => simplifyGeometry(g, config, locked, f)!),
-      };
-    }
-    default:
-      return geometry;
+    pending = still;
   }
+  // Slivers left in `pending` touch nothing: they are dropped, and the caller is told which ones
+  for (const lonely of pending) removedIds.push(String(lonely.id ?? lonely.properties?.id ?? lonely.properties?.name ?? '?'));
+  return { features: kept, mergedIds, removedIds };
 }
 
 function pointInRing(lon: number, lat: number, ring: Position[]): boolean {
@@ -414,14 +373,7 @@ export const geospatialService: IGeospatialEngine = {
     const frame = getMetricFrame(features, crs);
     const originalVertices = this.countLayerVertices(features);
     const originalBytes = this.estimateLayerBytes(features);
-    const locked =
-      config.preserveTopology || config.preserveBorders
-        ? buildSharedVertexKeys(features)
-        : new Set<string>();
-    const simplifiedFeatures = features.map((f) => ({
-      ...f,
-      geometry: simplifyGeometry(f.geometry, config, locked, frame),
-    }));
+    const { features: simplifiedFeatures, snapped } = simplifyFeaturesDetailed(features, config, frame);
     const simplifiedVertices = this.countLayerVertices(simplifiedFeatures);
     const estimatedBytes = this.estimateLayerBytes(simplifiedFeatures);
     const removedVerticesPercent =
@@ -442,6 +394,7 @@ export const geospatialService: IGeospatialEngine = {
         originalBytes,
         estimatedBytes,
         reductionPercent,
+        ...((config.snapTolerance ?? 0) > 0 ? { snappedVertices: snapped } : {}),
       },
     };
   },
@@ -457,6 +410,32 @@ export const geospatialService: IGeospatialEngine = {
     const frame = getMetricFrame(features, crs);
     const tol = Math.max(params.snapTolerance, 1e-6); // metres
 
+    // Lines that run along other lines (needs the whole layer, so it is computed up front)
+    const overlapIdx = new Set<number>();
+    const pairDetails: string[] = [];
+    let overlapPairs = 0;
+    let selfOverlapCount = 0;
+    if (operationId === 'detect-overlapping-lines') {
+      const pairs = findOverlappingLinePairs(features, tol, frame);
+      overlapPairs = pairs.length;
+      for (const p of pairs) {
+        overlapIdx.add(p.a);
+        overlapIdx.add(p.b);
+        pairDetails.push(
+          t('geospatial.registros_y_m_en_comun', { featureKey: getFeatureKey(features[p.a], p.a), featureKey2: getFeatureKey(features[p.b], p.b), lengthM: p.lengthM.toFixed(1) })
+        );
+      }
+    }
+
+    // First occurrence of every geometry (one pass: duplicates are looked up, not searched for)
+    const firstIndexBySerialized = new Map<string, number>();
+    if (operationId === 'remove-duplicates') {
+      features.forEach((f, i) => {
+        const k = duplicateKey(f, params);
+        if (k !== null && !firstIndexBySerialized.has(k)) firstIndexBySerialized.set(k, i);
+      });
+    }
+
     features.forEach((f, idx) => {
       const key = getFeatureKey(f, idx);
       const geom = f.geometry;
@@ -466,7 +445,7 @@ export const geospatialService: IGeospatialEngine = {
           const pts = extractPositions(geom);
           if (!geom || pts.length === 0) {
             affectedFeatureIds.push(key);
-            details.push(`Registro #${key}: geometría nula o sin vértices.`);
+            details.push(t('geospatial.registro_geometria_nula_o_sin', { key }));
           }
           break;
         }
@@ -485,19 +464,23 @@ export const geospatialService: IGeospatialEngine = {
             if (area < params.sliverAreaThreshold * 10_000) {
               affectedFeatureIds.push(key);
               details.push(
-                `Registro #${key} (${String(f.properties?.name ?? 'Sin nombre')}): área residual ${area < 1 ? area.toExponential(2) : Math.round(area).toLocaleString('es-ES')} m².`
+                t('geospatial.registro_area_residual_m', { key, value: String(f.properties?.name ?? t('geospatial.sin_nombre')), value2: area < 1 ? area.toExponential(2) : formatInteger(Math.round(area)) })
               );
             }
           }
           break;
         }
         case 'remove-duplicates': {
-          const serialized = JSON.stringify(geom);
-          const firstIdx = features.findIndex((other) => JSON.stringify(other.geometry) === serialized);
-          if (firstIdx !== -1 && firstIdx !== idx) {
+          const serialized = duplicateKey(f, params);
+          const firstIdx = serialized === null ? undefined : firstIndexBySerialized.get(serialized);
+          if (firstIdx !== undefined && firstIdx !== idx) {
             affectedFeatureIds.push(key);
             details.push(
-              `Registro #${key}: geometría duplicada de #${getFeatureKey(features[firstIdx], firstIdx)}.`
+              t('geospatial.registro_duplicado_de', { key, featureKey: getFeatureKey(features[firstIdx], firstIdx), value: params.duplicateCheckGeometry && params.duplicateCheckAttributes
+                  ? t('geospatial.misma_geometria_y_atributos')
+                  : params.duplicateCheckAttributes
+                    ? t('geo.mismos_atributos')
+                    : t('geospatial.misma_geometria') })
             );
           }
           break;
@@ -505,22 +488,20 @@ export const geospatialService: IGeospatialEngine = {
         case 'detect-invalid':
         case 'repair-polygons': {
           if (geom?.type === 'Polygon' || geom?.type === 'MultiPolygon') {
-            const polys =
-              geom.type === 'Polygon'
-                ? [geom.coordinates as Position[][]]
-                : (geom.coordinates as Position[][][]);
-            for (const rings of polys) {
-              const outer = rings[0];
-              if (!outer || outer.length < 4) {
+            for (const ring of allRings(geom)) {
+              if (ring.length < 4) {
                 affectedFeatureIds.push(key);
-                details.push(`Registro #${key}: anillo con menos de 4 vértices.`);
+                details.push(t('geospatial.registro_anillo_con_menos_de', { key }));
                 break;
               }
-              const first = outer[0];
-              const last = outer[outer.length - 1];
-              if (first[0] !== last[0] || first[1] !== last[1]) {
+              if (!isClosedRing(ring)) {
                 affectedFeatureIds.push(key);
-                details.push(`Registro #${key}: anillo sin cierre topológico.`);
+                details.push(t('geospatial.registro_anillo_sin_cierre_topologic', { key }));
+                break;
+              }
+              if (operationId === 'detect-invalid' && ring.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) {
+                affectedFeatureIds.push(key);
+                details.push(t('geospatial.registro_coordenadas_no_numericas_na', { key }));
                 break;
               }
             }
@@ -538,44 +519,53 @@ export const geospatialService: IGeospatialEngine = {
           }
           if (hasRedundant) {
             affectedFeatureIds.push(key);
-            details.push(`Registro #${key}: vértices consecutivos dentro de tolerancia.`);
+            details.push(t('geospatial.registro_vertices_consecutivos_dentr', { key }));
           }
           break;
         }
         case 'normalize-geometries': {
           if (geom && (geom.type === 'MultiPoint' || geom.type === 'MultiLineString' || geom.type === 'MultiPolygon' || geom.type === 'GeometryCollection')) {
             affectedFeatureIds.push(key);
-            details.push(`Registro #${key}: tipo ${geom.type} candidato a normalización.`);
+            details.push(t('geospatial.registro_tipo_candidato_a_normalizac', { key, type: geom.type }));
           }
           break;
         }
         case 'fix-self-intersections': {
-          if (geom?.type === 'Polygon' || geom?.type === 'LineString') {
-            const pts = extractPositions(geom);
-            // Heuristic: repeated non-adjacent vertices suggest self-touch/cross
-            const seen = new Map<string, number>();
-            for (let i = 0; i < pts.length; i++) {
-              const k = `${pts[i][0].toFixed(7)},${pts[i][1].toFixed(7)}`;
-              if (seen.has(k) && Math.abs((seen.get(k) ?? 0) - i) > 1) {
-                affectedFeatureIds.push(key);
-                details.push(`Registro #${key}: posible auto-intersección / vértice repetido.`);
-                break;
-              }
-              seen.set(k, i);
-            }
+          const lines: Position[][] =
+            geom?.type === 'LineString'
+              ? [geom.coordinates as Position[]]
+              : geom?.type === 'Polygon' || geom?.type === 'MultiPolygon'
+                ? allRings(geom)
+                : [];
+          // Heuristic: a vertex repeated at a non-adjacent position means the path touches or
+          // crosses itself there. The closing vertex of a ring (or closed line) is not a repetition.
+          if (lines.some((l) => hasRepeatedVertex(l, true))) {
+            affectedFeatureIds.push(key);
+            details.push(t('geospatial.registro_posible_auto_interseccion_v', { key }));
           }
           break;
         }
         case 'detect-overlapping-lines': {
-          if (geom?.type === 'LineString' || geom?.type === 'MultiLineString') {
-            const pts = extractPositions(geom);
-            for (let i = 2; i < pts.length; i++) {
-              const d = perpendicularDistance(pts[i], pts[i - 2], pts[i - 1], frame);
-              if (d < tol) {
-                affectedFeatureIds.push(key);
-                details.push(`Registro #${key}: tramo colineal / superpuesto detectado.`);
-                break;
-              }
+          // A line that doubles back over itself. Each part of a MultiLineString is checked on its
+          // own (flattening them would join the end of one part with the start of the next).
+          let selfOverlap = false;
+          const parts: Position[][] =
+            geom?.type === 'LineString'
+              ? [geom.coordinates as Position[]]
+              : geom?.type === 'MultiLineString'
+                ? (geom.coordinates as Position[][])
+                : [];
+          for (const pts of parts) {
+            for (let i = 2; i < pts.length && !selfOverlap; i++) {
+              if (perpendicularDistance(pts[i], pts[i - 2], pts[i - 1], frame) < tol) selfOverlap = true;
+            }
+            if (selfOverlap) break;
+          }
+          if (selfOverlap || overlapIdx.has(idx)) {
+            affectedFeatureIds.push(key);
+            if (selfOverlap) {
+              selfOverlapCount++;
+              details.push(t('geospatial.registro_tramo_que_retrocede_sobre', { key }));
             }
           }
           break;
@@ -600,7 +590,7 @@ export const geospatialService: IGeospatialEngine = {
               });
               if (shares) {
                 affectedFeatureIds.push(key);
-                details.push(`Registro #${key}: extremo conectado a otro segmento (candidato a fusión).`);
+                details.push(t('geospatial.registro_extremo_conectado_a_otro', { key }));
               }
             }
           }
@@ -612,24 +602,31 @@ export const geospatialService: IGeospatialEngine = {
     });
 
     const summaryMap: Record<CleaningOperationId, string> = {
-      'remove-slivers': `${affectedFeatureIds.length} fragmentos pequeños (slivers) detectados por debajo del umbral.`,
-      'fix-self-intersections': `${affectedFeatureIds.length} auto-intersecciones / vértices repetidos detectados.`,
-      'detect-invalid': `${affectedFeatureIds.length} geometrías inválidas identificadas.`,
-      'repair-polygons': `${affectedFeatureIds.length} polígonos reparables (cierre/orientación).`,
-      'remove-empty': `${affectedFeatureIds.length} geometrías vacías detectadas.`,
-      'remove-duplicates': `${affectedFeatureIds.length} registros geométricos duplicados encontrados.`,
-      'detect-overlapping-lines': `${affectedFeatureIds.length} segmentos lineales superpuestos detectados.`,
-      'merge-segments': `${affectedFeatureIds.length} segmentos candidatos para unión topológica.`,
-      'remove-redundant-vertices': `${affectedFeatureIds.length} geometrías con vértices redundantes.`,
-      'normalize-geometries': `${affectedFeatureIds.length} geometrías multipart candidatas a normalización.`,
+      'remove-slivers': t('geospatial.fragmentos_pequenos_slivers_detectad', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'fix-self-intersections': t('geospatial.auto_intersecciones_vertices_repetid', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'detect-invalid': t('geospatial.geometrias_invalidas_identificadas', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'repair-polygons': t('geospatial.poligonos_reparables_cierre_orientac', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'remove-empty': t('geospatial.geometrias_vacias_detectadas', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'remove-duplicates': t('geo.duplicados_encontrados', { count: affectedFeatureIds.length }),
+      'detect-overlapping-lines': t('geospatial.linea_s_con_tramos_superpuestos', { affectedFeatureIdsCount: affectedFeatureIds.length, overlapPairs, value: selfOverlapCount > 0 ? t('geospatial.con_tramos_que_retroceden_sobre', { selfOverlapCount }) : '' }),
+      'merge-segments': t('geospatial.segmentos_candidatos_para_union_topo', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'remove-redundant-vertices': t('geospatial.geometrias_con_vertices_redundantes', { affectedFeatureIdsCount: affectedFeatureIds.length }),
+      'normalize-geometries': t('geospatial.geometrias_multipart_candidatas_a_no', { affectedFeatureIdsCount: affectedFeatureIds.length }),
     };
 
+    // Pair lines first (they are the most useful), then per-record details
+    const allDetails = [...pairDetails, ...details];
+    if (operationId === 'remove-slivers' && affectedFeatureIds.length > 0) {
+      allDetails.unshift(
+        t('geospatial.cada_sliver_se_une_al')
+      );
+    }
     return {
       operationId,
       affectedCount: affectedFeatureIds.length,
       affectedFeatureIds,
       summary: summaryMap[operationId],
-      details: details.slice(0, 12),
+      details: allDetails.slice(0, 12),
     };
   },
 
@@ -644,84 +641,9 @@ export const geospatialService: IGeospatialEngine = {
     const frame = getMetricFrame(features, crs);
     const tol = Math.max(params.snapTolerance, 1e-6); // metres
 
-    // Destructive removals (slivers: try merge into nearest larger polygon first)
+    // Slivers: merged (polygon union) into the neighbour with the longest shared border
     if (operationId === 'remove-slivers') {
-      const kept: GeoFeature[] = [];
-      const slivers: { f: GeoFeature; idx: number }[] = [];
-      features.forEach((f, idx) => {
-        const key = getFeatureKey(f, idx);
-        if (affectedSet.has(key)) slivers.push({ f, idx });
-        else kept.push(f);
-      });
-
-      // For each sliver polygon, attach properties note; geometry merge is approximate (bbox neighbor)
-      const bboxOf = (f: GeoFeature): [number, number, number, number] | null => {
-        const pts: number[][] = [];
-        const visit = (c: unknown): void => {
-          if (!Array.isArray(c)) return;
-          if (typeof c[0] === 'number') {
-            pts.push(c as number[]);
-            return;
-          }
-          for (const x of c) visit(x);
-        };
-        if (f.geometry?.coordinates) visit(f.geometry.coordinates);
-        if (!pts.length) return null;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const [x, y] of pts) {
-          if (x < minX) minX = x;
-          if (y < minY) minY = y;
-          if (x > maxX) maxX = x;
-          if (y > maxY) maxY = y;
-        }
-        return [minX, minY, maxX, maxY];
-      };
-      const center = (b: [number, number, number, number]) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] as [number, number];
-
-      for (const { f: sliver } of slivers) {
-        if (sliver.geometry?.type !== 'Polygon' && sliver.geometry?.type !== 'MultiPolygon') {
-          continue; // drop non-polygon slivers
-        }
-        const sb = bboxOf(sliver);
-        if (!sb) continue;
-        const [sx, sy] = center(sb);
-        let bestIdx = -1;
-        let bestDist = Infinity;
-        for (let ki = 0; ki < kept.length; ki++) {
-          const k = kept[ki];
-          if (k.geometry?.type !== 'Polygon' && k.geometry?.type !== 'MultiPolygon') continue;
-          const kb = bboxOf(k);
-          if (!kb) continue;
-          const [kx, ky] = center(kb);
-          const d = Math.hypot(sx - kx, sy - ky);
-          // Prefer nearby larger polygons (by bbox area)
-          const area = (kb[2] - kb[0]) * (kb[3] - kb[1]);
-          const score = d / Math.max(area, 1e-12);
-          if (score < bestDist) {
-            bestDist = score;
-            bestIdx = ki;
-          }
-        }
-        if (bestIdx >= 0) {
-          const best = kept[bestIdx];
-          // Tag neighbor with merge metadata (geometry of neighbor unchanged — full topological
-          // dissolve needs JSTS; we record the merge in properties for traceability)
-          const mergedFrom = String(sliver.properties?.name ?? sliver.id ?? 'sliver');
-          kept[bestIdx] = {
-            ...best,
-            properties: {
-            ...best.properties,
-            _merged_slivers: String(best.properties?._merged_slivers ?? '')
-              .split(',')
-              .filter(Boolean)
-              .concat(mergedFrom)
-              .join(','),
-            },
-          };
-        }
-        // Sliver itself is dropped (not kept)
-      }
-      return kept;
+      return mergeSliversIntoNeighbours(features, affectedSet, frame).features;
     }
 
     if (operationId === 'remove-empty' || operationId === 'remove-duplicates') {
@@ -838,28 +760,28 @@ export const geospatialService: IGeospatialEngine = {
       });
     }
 
-    // Fix self-intersections (heuristic): drop duplicate non-adjacent vertices
+    // Fix self-intersections (heuristic): drop the repeated copy of a vertex, ring by ring
+    // (holes and the other parts of a MultiPolygon are kept).
     if (operationId === 'fix-self-intersections') {
+      const fixRing = (ring: Position[]): Position[] => {
+        const out = dropRepeatedVertices(ring, true);
+        return out.length >= 4 ? out : ring; // never turn a ring into a degenerate one
+      };
       return features.map((f, idx) => {
         if (!affectedSet.has(getFeatureKey(f, idx)) || !f.geometry) return f;
-        const pts = extractPositions(f.geometry);
-        const seen = new Set<string>();
-        const cleaned: Position[] = [];
-        for (const p of pts) {
-          const k = `${p[0].toFixed(7)},${p[1].toFixed(7)}`;
-          if (!seen.has(k)) {
-            seen.add(k);
-            cleaned.push(p);
-          }
+        const g = f.geometry;
+        if (g.type === 'LineString') {
+          const out = dropRepeatedVertices(g.coordinates as Position[], true);
+          return out.length >= 2 ? { ...f, geometry: { ...g, coordinates: out } } : f;
         }
-        if (f.geometry.type === 'LineString' && cleaned.length >= 2) {
-          return { ...f, geometry: { type: 'LineString', coordinates: cleaned } };
+        if (g.type === 'Polygon') {
+          return { ...f, geometry: { ...g, coordinates: (g.coordinates as Position[][]).map(fixRing) } };
         }
-        if (f.geometry.type === 'Polygon' && cleaned.length >= 4) {
-          const first = cleaned[0];
-          const last = cleaned[cleaned.length - 1];
-          if (first[0] !== last[0] || first[1] !== last[1]) cleaned.push([first[0], first[1]]);
-          return { ...f, geometry: { type: 'Polygon', coordinates: [cleaned] } };
+        if (g.type === 'MultiPolygon') {
+          return {
+            ...f,
+            geometry: { ...g, coordinates: (g.coordinates as Position[][][]).map((poly) => poly.map(fixRing)) },
+          };
         }
         return f;
       });
@@ -922,6 +844,35 @@ export const geospatialService: IGeospatialEngine = {
 
     // detect-invalid / detect-overlapping-lines: diagnostic only — no geometry change
     return features;
+  },
+
+  applyCleaningDetailed(
+    features: GeoFeature[],
+    operationId: CleaningOperationId,
+    params: CleaningParams,
+    crs = 'EPSG:4326'
+  ): CleaningReport {
+    if (operationId !== 'remove-slivers') {
+      return { features: this.applyCleaning(features, operationId, params, crs), notes: [], warnings: [] };
+    }
+    const preview = this.previewCleaning(features, operationId, params, crs);
+    const frame = getMetricFrame(features, crs);
+    const { features: out, mergedIds, removedIds } = mergeSliversIntoNeighbours(
+      features,
+      new Set(preview.affectedFeatureIds),
+      frame
+    );
+    const notes: string[] = [];
+    const warnings: string[] = [];
+    if (mergedIds.length > 0) notes.push(t('geospatial.sliver_s_fusionado_s_con', { mergedIdsCount: mergedIds.length }));
+    if (removedIds.length > 0) {
+      const shown = removedIds.slice(0, 10).map((id) => `#${id}`).join(', ');
+      const more = removedIds.length > 10 ? t('common.y_mas', { value: removedIds.length - 10 }) : '';
+      warnings.push(
+        t('geospatial.sliver_s_eliminado_s_sin', { removedIdsCount: removedIds.length, shown, more })
+      );
+    }
+    return { features: out, notes, warnings };
   },
 
   hitTestPoint(feature: GeoFeature, lon: number, lat: number, tolerance: number): boolean {
@@ -1011,9 +962,9 @@ export const geospatialService: IGeospatialEngine = {
   },
 
   formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    if (bytes < 1024) return `${formatInteger(bytes)} B`;
+    if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+    return `${formatNumber(bytes / (1024 * 1024), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MB`;
   },
 };
 

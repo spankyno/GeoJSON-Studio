@@ -4,6 +4,8 @@ import {
   safeEvaluateFilter,
   safeEvaluateFieldExpression,
 } from '../core/expressions/safeEvaluator';
+import { t } from '../i18n';
+import { compareText } from '../i18n/format';
 
 export interface FieldCalculationRequest {
   mode: 'create' | 'update' | 'rename' | 'delete' | 'cast';
@@ -53,8 +55,8 @@ export const dataOperationsService = {
           rows: [],
           affectedCount: 0,
           executionMs: 0,
-          message: 'Consulta vacía.',
-          error: 'Introduce una sentencia SELECT, UPDATE o DELETE válida.',
+          message: t('dataOperations.consulta_vacia'),
+          error: t('dataOperations.introduce_una_sentencia_select_updat'),
         },
       };
     }
@@ -148,7 +150,7 @@ export const dataOperationsService = {
       }
 
       throw new Error(
-        `Cláusula WHERE no reconocida: "${c}". Usa properties.campo operador valor (AND/OR permitidos).`
+        t('dataOperations.clausula_where_no_reconocida_usa', { c })
       );
     };
 
@@ -211,7 +213,7 @@ export const dataOperationsService = {
               rows: [{ [col]: value }],
               affectedCount: 1,
               executionMs: Math.round((performance.now() - start) * 100) / 100,
-              message: `${fn}(properties.${field}) = ${value} (${nums.length} valores numéricos)`,
+              message: t('dataOperations.properties_valores_numericos', { fn, field, value: value ?? '', numsCount: nums.length }),
             },
           };
         }
@@ -226,7 +228,7 @@ export const dataOperationsService = {
             if (typeof va === 'number' && typeof vb === 'number') {
               return orderDir === 'DESC' ? vb - va : va - vb;
             }
-            const cmp = String(va).localeCompare(String(vb), 'es', { sensitivity: 'base' });
+            const cmp = compareText(va, vb, true);
             return orderDir === 'DESC' ? -cmp : cmp;
           });
         }
@@ -259,7 +261,7 @@ export const dataOperationsService = {
             rows,
             affectedCount: rows.length,
             executionMs: Math.round((performance.now() - start) * 100) / 100,
-            message: `${rows.length} registro(s) devuelto(s).`,
+            message: t('dataOps.registros_devueltos', { count: rows.length }),
           },
         };
       }
@@ -282,7 +284,7 @@ export const dataOperationsService = {
             rows: [],
             affectedCount: deletedCount,
             executionMs: Math.round((performance.now() - start) * 100) / 100,
-            message: `${deletedCount} registro(s) eliminado(s) de la capa activa.`,
+            message: t('dataOperations.registro_s_eliminado_s_de', { deletedCount }),
           },
         };
       }
@@ -336,7 +338,7 @@ export const dataOperationsService = {
             rows: [],
             affectedCount,
             executionMs: Math.round((performance.now() - start) * 100) / 100,
-            message: `${affectedCount} registro(s) actualizado(s).`,
+            message: t('dataOps.registros_actualizados', { count: affectedCount }),
           },
         };
       }
@@ -349,7 +351,7 @@ export const dataOperationsService = {
         const cols = insertMatch[1].split(',').map((c) => c.trim().replace(/^properties\./i, ''));
         const rawVals = insertMatch[2].split(',').map((v) => v.trim());
         if (cols.length !== rawVals.length) {
-          throw new Error('INSERT: el número de columnas y valores no coincide.');
+          throw new Error(t('dataOperations.insert_el_numero_de_columnas'));
         }
         const props: Record<string, PropertyValue> = {};
         cols.forEach((col, i) => {
@@ -391,7 +393,7 @@ export const dataOperationsService = {
             rows: [props],
             affectedCount: 1,
             executionMs: Math.round((performance.now() - start) * 100) / 100,
-            message: `1 registro insertado (id=${newId}). Geometría nula; asígnela después si es necesario.`,
+            message: t('dataOperations.1_registro_insertado_id_geometria', { newId }),
           },
         };
       }
@@ -404,9 +406,9 @@ export const dataOperationsService = {
           rows: [],
           affectedCount: 0,
           executionMs: Math.round((performance.now() - start) * 100) / 100,
-          message: 'Sentencia SQL no soportada.',
+          message: t('dataOperations.sentencia_sql_no_soportada'),
           error:
-            'Usa: SELECT * FROM features WHERE ... [ORDER BY ...] [LIMIT n] | UPDATE features SET properties.campo = valor WHERE ... | DELETE FROM features WHERE ... | INSERT INTO features (properties.a, ...) VALUES (...)',
+            t('dataOperations.usa_select_from_features_where'),
         },
       };
     } catch (err) {
@@ -418,8 +420,8 @@ export const dataOperationsService = {
           rows: [],
           affectedCount: 0,
           executionMs: Math.round((performance.now() - start) * 100) / 100,
-          message: 'Error al ejecutar la consulta SQL.',
-          error: err instanceof Error ? err.message : 'Error de sintaxis SQL.',
+          message: t('dataOperations.error_al_ejecutar_la_consulta'),
+          error: err instanceof Error ? err.message : t('dataOperations.error_de_sintaxis_sql'),
         },
       };
     }
@@ -500,7 +502,7 @@ export const dataOperationsService = {
       return {
         updatedFeatures: features,
         previewValues: [],
-        error: err instanceof Error ? err.message : 'Error evaluando la expresión del campo.',
+        error: err instanceof Error ? err.message : t('dataOperations.error_evaluando_la_expresion_del'),
       };
     }
   },

@@ -7,14 +7,31 @@ import { LeftLayerPanel } from './components/layout/LeftLayerPanel';
 import { RightToolsPanel } from './components/layout/RightToolsPanel';
 import { TopBar } from './components/layout/TopBar';
 import { MapViewport } from './components/map/MapViewport';
-import { AboutModal } from './components/modals/AboutModal';
 import { ConfirmDialog } from './components/modals/ConfirmDialog';
-import { ExportWizardModal } from './components/modals/ExportWizardModal';
-import { PreferencesModal } from './components/modals/PreferencesModal';
-import { PrivacyModal } from './components/modals/PrivacyModal';
+import { LazyArea, lazyNamed } from './components/common/lazy';
+import { PREFETCH_PANELS } from './components/layout/panels';
+import { prefetchOnIdle } from './components/common/prefetch';
 import { useStudioStore } from './store/useStudioStore';
+import { useT } from './i18n/react';
+
+// Dialogs are not needed to start: they are fetched the first time they open (or in idle time before)
+const ExportWizardModal = lazyNamed(() => import('./components/modals/ExportWizardModal'), 'ExportWizardModal');
+const PreferencesModal = lazyNamed(() => import('./components/modals/PreferencesModal'), 'PreferencesModal');
+const AboutModal = lazyNamed(() => import('./components/modals/AboutModal'), 'AboutModal');
+const PrivacyModal = lazyNamed(() => import('./components/modals/PrivacyModal'), 'PrivacyModal');
+const CrsSelectModal = lazyNamed(() => import('./components/modals/CrsSelectModal'), 'CrsSelectModal');
+
+const PREFETCH = [
+  ...PREFETCH_PANELS,
+  ExportWizardModal.preload,
+  PreferencesModal.preload,
+  AboutModal.preload,
+  PrivacyModal.preload,
+  CrsSelectModal.preload,
+];
 
 export default function App() {
+  const { t } = useT();
   const theme = useStudioStore((s) => s.theme);
   const leftPanelOpen = useStudioStore((s) => s.leftPanelOpen);
   const rightPanelOpen = useStudioStore((s) => s.rightPanelOpen);
@@ -23,6 +40,8 @@ export default function App() {
   const rightPanelWidth = useStudioStore((s) => s.rightPanelWidth);
   const bottomPanelHeight = useStudioStore((s) => s.bottomPanelHeight);
   const activeModal = useStudioStore((s) => s.activeModal);
+  const hydrated = useStudioStore((s) => s.hydrated);
+  const hydrateProject = useStudioStore((s) => s.hydrateProject);
 
   const setPanelSize = useStudioStore((s) => s.setPanelSize);
   const togglePanel = useStudioStore((s) => s.togglePanel);
@@ -31,6 +50,17 @@ export default function App() {
   const saveProjectLocal = useStudioStore((s) => s.saveProjectLocal);
   const setActiveTool = useStudioStore((s) => s.setActiveTool);
   const setActiveModal = useStudioStore((s) => s.setActiveModal);
+
+  // Read the saved project from the browser storage once, before showing the workspace
+  useEffect(() => {
+    void hydrateProject();
+  }, [hydrateProject]);
+
+  // Once the workspace is up, fetch the rest of the interface in idle time (see components/common/prefetch.ts)
+  useEffect(() => {
+    if (!hydrated) return;
+    return prefetchOnIdle(PREFETCH);
+  }, [hydrated]);
 
   // Sync HTML dark class on mount/change
   useEffect(() => {
@@ -122,6 +152,19 @@ export default function App() {
     window.addEventListener('mouseup', onUp);
   };
 
+  if (!hydrated) {
+    // A split second while the saved project is read: avoids flashing the demo project first
+    return (
+      <div
+        className="h-screen w-screen flex items-center justify-center bg-[#0f1115] text-zinc-400 text-xs"
+        role="status"
+        aria-live="polite"
+      >
+        {t('app.cargando_proyecto')}
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen w-screen flex flex-col bg-zinc-50 dark:bg-[#111317] text-zinc-900 dark:text-zinc-100 overflow-hidden">
       {/* Zone A: Top Bar */}
@@ -144,14 +187,14 @@ export default function App() {
                 startResizeLeft(e.clientX);
               }}
               className="w-1 cursor-col-resize hover:bg-sky-500/60 active:bg-sky-500 transition-colors z-10"
-              title="Arrastrar para redimensionar panel izquierdo"
+              title={t('app.arrastrar_para_redimensionar_panel_i')}
             />
           </div>
         ) : (
           <button
             type="button"
             onClick={() => togglePanel('left')}
-            title="Mostrar explorador de capas"
+            title={t('app.mostrar_explorador_de_capas')}
             className="hidden md:flex items-center justify-center w-7 border-r border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#171a21] text-zinc-400 hover:text-sky-500 shrink-0"
           >
             <PanelLeftOpen className="w-3.5 h-3.5" />
@@ -177,7 +220,7 @@ export default function App() {
                   startResizeBottom(e.clientY);
                 }}
                 className="h-1.5 cursor-row-resize bg-transparent hover:bg-sky-500/60 active:bg-sky-500 transition-colors z-20 -mt-0.5"
-                title="Arrastrar para redimensionar panel inferior"
+                title={t('app.arrastrar_para_redimensionar_panel_i_2')}
               />
               <div className="flex-1 min-h-0">
                 <BottomDataPanel />
@@ -190,7 +233,7 @@ export default function App() {
               className="h-7 shrink-0 px-3 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#171a21] flex items-center justify-center gap-1.5 text-[11px] text-zinc-500 hover:text-sky-500 transition-colors"
             >
               <PanelBottomOpen className="w-3.5 h-3.5" />
-              <span>Mostrar tabla de atributos y consola SQL</span>
+              <span>{t('app.mostrar_tabla_de_atributos_y')}</span>
             </button>
           )}
         </div>
@@ -207,7 +250,7 @@ export default function App() {
                 startResizeRight(e.clientX);
               }}
               className="w-1 cursor-col-resize hover:bg-sky-500/60 active:bg-sky-500 transition-colors z-10"
-              title="Arrastrar para redimensionar panel derecho"
+              title={t('app.arrastrar_para_redimensionar_panel_d')}
             />
             <div className="w-full h-full">
               <RightToolsPanel />
@@ -217,7 +260,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => togglePanel('right')}
-            title="Mostrar panel de herramientas"
+            title={t('app.mostrar_panel_de_herramientas')}
             className="hidden sm:flex items-center justify-center w-7 border-l border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#171a21] text-zinc-400 hover:text-sky-500 shrink-0"
           >
             <PanelRightOpen className="w-3.5 h-3.5" />
@@ -229,10 +272,13 @@ export default function App() {
       <AppFooter />
 
       {/* Modals, Confirmations & Toasts */}
-      {activeModal === 'export' && <ExportWizardModal />}
-      {activeModal === 'preferences' && <PreferencesModal />}
-      {activeModal === 'about' && <AboutModal />}
-      {activeModal === 'privacy' && <PrivacyModal />}
+      <LazyArea fallback={null}>
+        {activeModal === 'export' && <ExportWizardModal />}
+        {activeModal === 'preferences' && <PreferencesModal />}
+        {activeModal === 'about' && <AboutModal />}
+        {activeModal === 'privacy' && <PrivacyModal />}
+        {activeModal === 'crs-select' && <CrsSelectModal />}
+      </LazyArea>
       <ConfirmDialog />
       <ToastContainer />
     </div>
