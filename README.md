@@ -2,9 +2,15 @@
 
 Editor geoespacial profesional que funciona **íntegramente en el navegador**.
 
-- Importación de GeoJSON, TopoJSON y CSV (WKT); exportación a GeoJSON, TopoJSON, CSV, SVG, PNG y JPG
-- Simplificación Douglas-Peucker y Visvalingam-Whyatt
-- Limpieza de geometrías y detección de slivers
+- Importación de GeoJSON, TopoJSON, CSV (WKT), KML y GPX; exportación a GeoJSON (RFC 7946, siempre WGS84), TopoJSON, CSV, SVG, KML, GPX, PNG y JPG
+- Simplificación Douglas-Peucker y Visvalingam-Whyatt, con modo topológico (los bordes compartidos entre polígonos vecinos se simplifican una sola vez) y ajuste opcional de vértices casi coincidentes
+- Limpieza de geometrías; los slivers se unen de verdad al vecino con el que comparten más borde (y se avisa de los que hay que eliminar); detección de líneas solapadas entre registros distintos
+- Buffer en metros reales (cualquier CRS) y Disolver polígonos por campo
+- Selector de huso UTM al importar archivos sin CRS declarado
+- Deshacer/rehacer también para nombre, color, opacidad, simbología y CRS; guardado del proyecto en IndexedDB
+- Interfaz en español e inglés, con números, fechas y orden según el idioma y la región del navegador
+- Buffer, Disolver, simplificar, limpiar y generar el archivo de exportación en un Web Worker, con progreso y cancelación
+- Exportación de imagen hasta 3× (se vuelve a dibujar a esa resolución)
 - Consultas SQL y filtros por expresión JavaScript segura
 - Calculadora de campos y truncado de decimales
 - Historial completo undo/redo

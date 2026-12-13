@@ -11,12 +11,17 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run lint && npm test && npm run build"
+    "check": "npm run lint && npm test && npm run build && npm run check:bundle",
+    "bench": "NODE_OPTIONS=--expose-gc vite-node scripts/benchmark.ts",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
+    "@tmcw/togeojson": "^7.1.4",
+    "@turf/jsts": "^2.7.2",
     "lucide-react": "^0.546.0",
     "maplibre-gl": "^5.24.1",
     "papaparse": "^5.5.2",
+    "polyclip-ts": "^0.16.8",
     "proj4": "^2.23.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
@@ -33,9 +38,12 @@
     "@types/topojson-client": "^3.1.5",
     "@types/topojson-server": "^3.0.4",
     "@vitejs/plugin-react": "^4.7.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.8.3",
     "vite": "^6.4.6",
+    "vite-node": "^6.0.0",
     "vitest": "^5.1.2"
   },
   "engines": {
