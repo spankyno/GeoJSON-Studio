@@ -83,4 +83,4 @@ Ver [DOCUMENTATION.md](./DOCUMENTATION.md) para arquitectura, decisiones técnic
 ## Licencia
 
 Licencia no comercial de estilo MIT, © 2026 Aitor Sánchez Gutiérrez. Consulta [`LICENSE`](./LICENSE):
-el uso comercial (ingresos directos o indirectos, publicidad, integración en productos o servicios comerciales) no está permitido.
+el uso comercial (ingresos directos o indirectos, publicidad, integración en productos o servicios comerciales) no está permitido. 
