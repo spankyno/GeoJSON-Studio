@@ -6,6 +6,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
     // loads the lazy polygon clipper once, so tests can call the synchronous union functions
-    setupFiles: ['./src/test/setup.ts', './src/test/setupDom.ts'],
+    setupFiles: ['./src/test/setup.ts'],
   },
 });
