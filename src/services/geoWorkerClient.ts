@@ -58,7 +58,7 @@ function getWorker(): Worker | null {
 
 function callWorker<T>(
   payload: Record<string, unknown>,
-  opts: { timeoutMs?: number; onProgress?: (percent: number) => void } = {}
+  opts: { timeoutMs?: number; onProgress?: (percent: number) => void } = {},
 ): Promise<T> {
   const w = getWorker();
   if (!w) return Promise.reject(new Error('Worker unavailable'));
@@ -99,7 +99,7 @@ export function yieldToMain(): Promise<void> {
 export async function simplifyInWorker(
   features: GeoFeature[],
   config: SimplificationConfig,
-  crs = 'EPSG:4326'
+  crs = 'EPSG:4326',
 ): Promise<{ simplifiedFeatures: GeoFeature[]; metrics: SimplificationMetrics }> {
   try {
     if (features.length < 50) {
@@ -126,7 +126,7 @@ export async function cleanAsyncDetailed(
   operationId: CleaningOperationId,
   params: CleaningParams,
   onProgress?: (pct: number) => void,
-  crs = 'EPSG:4326'
+  crs = 'EPSG:4326',
 ): Promise<CleaningReport> {
   if (features.length < 200) {
     if (operationId === 'remove-slivers') await loadClipper(); // merging slivers is a union
@@ -160,7 +160,7 @@ export async function cleanAsync(
   operationId: CleaningOperationId,
   params: CleaningParams,
   onProgress?: (pct: number) => void,
-  crs = 'EPSG:4326'
+  crs = 'EPSG:4326',
 ): Promise<GeoFeature[]> {
   return (await cleanAsyncDetailed(features, operationId, params, onProgress, crs)).features;
 }
@@ -171,7 +171,7 @@ export async function cleanAsync(
 export async function filterAsync(
   features: GeoFeature[],
   expression: string,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
 ): Promise<{ matchingIds: string[]; error?: string }> {
   if (features.length < 300) {
     return dataOperationsService.evaluateFilterExpression(features, expression);
@@ -228,13 +228,13 @@ export async function bufferAsync(
   features: GeoFeature[],
   crs: string,
   opts: { distanceM: number; dissolve: boolean },
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
 ): Promise<BufferResult> {
   if (features.length >= BUFFER_WORKER_MIN_FEATURES) {
     try {
       return await callWorker<BufferResult>(
         { type: 'buffer', features, crs, distanceM: opts.distanceM, dissolve: opts.dissolve },
-        { timeoutMs: LONG_JOB_TIMEOUT_MS, onProgress }
+        { timeoutMs: LONG_JOB_TIMEOUT_MS, onProgress },
       );
     } catch (e) {
       if (!workerUnusable(e)) throw e; // cancelled, timed out, or a real error (e.g. invalid distance)
@@ -252,7 +252,7 @@ export async function bufferAsync(
 export async function dissolveAsync(
   features: GeoFeature[],
   field: string | null,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
 ): Promise<DissolveResult> {
   if (features.length >= DISSOLVE_WORKER_MIN_FEATURES) {
     try {
@@ -287,7 +287,7 @@ export interface ExportFileResult {
 export async function exportFileAsync(
   groups: ExportGroup[],
   options: ExportOptions,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
 ): Promise<ExportFileResult> {
   const count = groups.reduce((n, g) => n + g.features.length, 0);
   const toResult = (d: ExportFileData): ExportFileResult => ({
@@ -299,7 +299,9 @@ export async function exportFileAsync(
   });
   if (count >= EXPORT_WORKER_MIN_FEATURES) {
     try {
-      return toResult(await callWorker<ExportFileData>({ type: 'export', groups, options }, { timeoutMs: LONG_JOB_TIMEOUT_MS, onProgress }));
+      return toResult(
+        await callWorker<ExportFileData>({ type: 'export', groups, options }, { timeoutMs: LONG_JOB_TIMEOUT_MS, onProgress }),
+      );
     } catch (e) {
       if (!workerUnusable(e)) throw e; // cancelled, timed out, or a real error
     }

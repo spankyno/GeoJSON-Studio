@@ -183,7 +183,7 @@ describe('topological simplification (shared borders)', () => {
       const res = geospatialService.previewSimplification(
         tJunction(),
         cfg({ algorithm, tolerance, preserveTopology: false, preserveBorders: false }),
-        UTM
+        UTM,
       );
       const [l, r1, r2] = res.simplifiedFeatures.map(borderOf);
       expect([...l].sort()).not.toEqual([...new Set([...r1, ...r2])].sort());
@@ -197,7 +197,15 @@ describe('topological simplification (shared borders)', () => {
     const topEdge = (f: GeoFeature) =>
       (f.geometry!.coordinates as Position[][])[0].filter((p) => Math.abs(p[1] - (Y0 + 1000)) <= 3 && p[0] < X0 + 1000);
     // exterior top edge: same vertices as the original
-    expect(topEdge(l).map((p) => p.join(',')).sort()).toEqual(topEdge(features[0]).map((p) => p.join(',')).sort());
+    expect(
+      topEdge(l)
+        .map((p) => p.join(','))
+        .sort(),
+    ).toEqual(
+      topEdge(features[0])
+        .map((p) => p.join(','))
+        .sort(),
+    );
     // shared border: fewer vertices than the original
     expect(verticesNearX(l, X0 + 1000, 3).size).toBeLessThan(verticesNearX(features[0], X0 + 1000, 3).size);
   });
@@ -231,7 +239,15 @@ describe('topological simplification (shared borders)', () => {
       properties: {},
       geometry: {
         type: 'Polygon',
-        coordinates: [[[X0, Y0], [X0 + 1, Y0], [X0 + 1, Y0 + 1], [X0, Y0 + 1], [X0, Y0]]],
+        coordinates: [
+          [
+            [X0, Y0],
+            [X0 + 1, Y0],
+            [X0 + 1, Y0 + 1],
+            [X0, Y0 + 1],
+            [X0, Y0],
+          ],
+        ],
       },
     };
     for (const algorithm of ['douglas-peucker', 'visvalingam-whyatt'] as const) {
@@ -247,8 +263,18 @@ describe('topological simplification (shared borders)', () => {
     const shared: Position[] = Array.from({ length: 21 }, (_, k) => [X0 + k * 50, Y0 + (k % 2 ? 2 : -2)]);
     shared[0] = [X0, Y0];
     shared[20] = [X0 + 1000, Y0];
-    const a: GeoFeature = { type: 'Feature', id: 'a', properties: {}, geometry: { type: 'LineString', coordinates: [[X0 - 100, Y0 + 100], ...shared] } };
-    const b: GeoFeature = { type: 'Feature', id: 'b', properties: {}, geometry: { type: 'LineString', coordinates: [...shared, [X0 + 1100, Y0 - 100]] } };
+    const a: GeoFeature = {
+      type: 'Feature',
+      id: 'a',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: [[X0 - 100, Y0 + 100], ...shared] },
+    };
+    const b: GeoFeature = {
+      type: 'Feature',
+      id: 'b',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: [...shared, [X0 + 1100, Y0 - 100]] },
+    };
     const res = geospatialService.previewSimplification([a, b], cfg({ tolerance: 10 }), UTM);
     const inShared = (f: GeoFeature) =>
       (f.geometry!.coordinates as Position[]).filter((p) => p[0] >= X0 && p[0] <= X0 + 1000).map((p) => p.join(','));
@@ -273,7 +299,7 @@ describe('topological simplification (shared borders)', () => {
     const res = geospatialService.previewSimplification(
       twoSquares(),
       cfg({ preserveTopology: false, preserveBorders: false, tolerance: 10 }),
-      UTM
+      UTM,
     );
     expect(res.metrics.simplifiedVertices).toBeLessThan(res.metrics.originalVertices);
   });

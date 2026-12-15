@@ -50,7 +50,5 @@ export function crsExportNotice(format: ExportFormat, sources: CrsSource[]): str
   const more = other.length > 3 ? t('common.y_mas', { value: other.length - 3 }) : '';
   const unknown = other.filter((s) => !getCrsDefinition(s.crs));
   const base = t('formatRules.solo_admite_wgs84_epsg_4326', { label, list, more });
-  return unknown.length
-    ? t('formatRules.atencion_tiene_un_crs_que', { base, value: unknown.map((s) => `«${s.name}»`).join(', ') })
-    : base;
+  return unknown.length ? t('formatRules.atencion_tiene_un_crs_que', { base, value: unknown.map((s) => `«${s.name}»`).join(', ') }) : base;
 }

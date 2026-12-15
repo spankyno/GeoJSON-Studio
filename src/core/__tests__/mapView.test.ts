@@ -83,7 +83,12 @@ describe('FeatureSpatialIndex', () => {
       geometry: { type: 'Point', coordinates: [x, 0] },
     });
     const idx = new FeatureSpatialIndex([f(0), f(1), f(2)]);
-    expect(idx.search([-1, -1, 3, 1]).map((i) => i.index).sort()).toEqual([0, 1, 2]);
+    expect(
+      idx
+        .search([-1, -1, 3, 1])
+        .map((i) => i.index)
+        .sort(),
+    ).toEqual([0, 1, 2]);
     expect(idx.items()).toHaveLength(3);
   });
 });
@@ -103,7 +108,12 @@ describe('FeatureSpatialIndex queries far larger than the data', () => {
     expect(idx.search([100, 100, 1e6, 1e6])).toEqual([]);
   });
   it('still filters when the query partly overlaps the data', () => {
-    expect(idx.search([-1e6, -1e6, 1.5, 1.5]).map((i) => i.index).sort()).toEqual([0, 1]);
+    expect(
+      idx
+        .search([-1e6, -1e6, 1.5, 1.5])
+        .map((i) => i.index)
+        .sort(),
+    ).toEqual([0, 1]);
   });
   it('is fast for a huge, mostly empty query window', () => {
     const t = performance.now();

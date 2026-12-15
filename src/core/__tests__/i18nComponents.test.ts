@@ -12,7 +12,8 @@ afterEach(async () => {
   await setLocale('es');
 });
 
-const html = (c: React.FunctionComponent<never>, props: object = {}) => renderToStaticMarkup(createElement(c as React.FunctionComponent<object>, props));
+const html = (c: React.FunctionComponent<never>, props: object = {}) =>
+  renderToStaticMarkup(createElement(c as React.FunctionComponent<object>, props));
 
 describe('real components render in the active language', () => {
   it('Preferences: labels, options and the language selector itself', async () => {

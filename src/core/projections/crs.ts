@@ -26,20 +26,96 @@ export interface CrsDefinition {
 const ETRS = '+ellps=GRS80 +towgs84=0,0,0,0,0,0,0';
 
 export const CRS_REGISTRY: readonly CrsDefinition[] = [
-  { code: 'EPSG:4326', label: 'WGS 84 (geográficas)', labelKey: msg('crs.wgs84_geograficas'), kind: 'geographic', unit: 'degree', proj4: '+proj=longlat +datum=WGS84 +no_defs' },
-  { code: 'EPSG:4258', label: 'ETRS89 (geográficas)', labelKey: msg('crs.etrs89_geograficas'), kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
-  { code: 'EPSG:4081', label: 'REGCAN95 (geográficas, Canarias)', labelKey: msg('crs.regcan95_geograficas'), kind: 'geographic', unit: 'degree', proj4: `+proj=longlat ${ETRS} +no_defs` },
-  { code: 'EPSG:3857', label: 'Web Mercator', kind: 'projected', unit: 'metre', proj4: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs' },
-  { code: 'EPSG:25829', label: 'ETRS89 / UTM 29N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=29 ${ETRS} +units=m +no_defs` },
-  { code: 'EPSG:25830', label: 'ETRS89 / UTM 30N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs` },
-  { code: 'EPSG:25831', label: 'ETRS89 / UTM 31N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=31 ${ETRS} +units=m +no_defs` },
+  {
+    code: 'EPSG:4326',
+    label: 'WGS 84 (geográficas)',
+    labelKey: msg('crs.wgs84_geograficas'),
+    kind: 'geographic',
+    unit: 'degree',
+    proj4: '+proj=longlat +datum=WGS84 +no_defs',
+  },
+  {
+    code: 'EPSG:4258',
+    label: 'ETRS89 (geográficas)',
+    labelKey: msg('crs.etrs89_geograficas'),
+    kind: 'geographic',
+    unit: 'degree',
+    proj4: `+proj=longlat ${ETRS} +no_defs`,
+  },
+  {
+    code: 'EPSG:4081',
+    label: 'REGCAN95 (geográficas, Canarias)',
+    labelKey: msg('crs.regcan95_geograficas'),
+    kind: 'geographic',
+    unit: 'degree',
+    proj4: `+proj=longlat ${ETRS} +no_defs`,
+  },
+  {
+    code: 'EPSG:3857',
+    label: 'Web Mercator',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs',
+  },
+  {
+    code: 'EPSG:25829',
+    label: 'ETRS89 / UTM 29N',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=utm +zone=29 ${ETRS} +units=m +no_defs`,
+  },
+  {
+    code: 'EPSG:25830',
+    label: 'ETRS89 / UTM 30N',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs`,
+  },
+  {
+    code: 'EPSG:25831',
+    label: 'ETRS89 / UTM 31N',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=utm +zone=31 ${ETRS} +units=m +no_defs`,
+  },
   // EPSG:3042 is UTM 30N with authority axis order N,E. GIS files and GeoJSON use X=easting, Y=northing,
   // so it is handled like 25830 (same numbers).
-  { code: 'EPSG:3042', label: 'ETRS89 / UTM 30N (N-E)', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs` },
-  { code: 'EPSG:4082', label: 'REGCAN95 / UTM 27N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=27 ${ETRS} +units=m +no_defs` },
-  { code: 'EPSG:4083', label: 'REGCAN95 / UTM 28N', kind: 'projected', unit: 'metre', proj4: `+proj=utm +zone=28 ${ETRS} +units=m +no_defs` },
-  { code: 'EPSG:32628', label: 'WGS 84 / UTM 28N', kind: 'projected', unit: 'metre', proj4: '+proj=utm +zone=28 +datum=WGS84 +units=m +no_defs' },
-  { code: 'EPSG:3035', label: 'ETRS89-LAEA Europa', labelKey: msg('crs.etrs89_laea_europa'), kind: 'projected', unit: 'metre', proj4: `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${ETRS} +units=m +no_defs` },
+  {
+    code: 'EPSG:3042',
+    label: 'ETRS89 / UTM 30N (N-E)',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=utm +zone=30 ${ETRS} +units=m +no_defs`,
+  },
+  {
+    code: 'EPSG:4082',
+    label: 'REGCAN95 / UTM 27N',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=utm +zone=27 ${ETRS} +units=m +no_defs`,
+  },
+  {
+    code: 'EPSG:4083',
+    label: 'REGCAN95 / UTM 28N',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=utm +zone=28 ${ETRS} +units=m +no_defs`,
+  },
+  {
+    code: 'EPSG:32628',
+    label: 'WGS 84 / UTM 28N',
+    kind: 'projected',
+    unit: 'metre',
+    proj4: '+proj=utm +zone=28 +datum=WGS84 +units=m +no_defs',
+  },
+  {
+    code: 'EPSG:3035',
+    label: 'ETRS89-LAEA Europa',
+    labelKey: msg('crs.etrs89_laea_europa'),
+    kind: 'projected',
+    unit: 'metre',
+    proj4: `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${ETRS} +units=m +no_defs`,
+  },
 ];
 
 const BY_CODE = new Map(CRS_REGISTRY.map((c) => [c.code, c]));
@@ -62,8 +138,7 @@ export function normalizeCrs(crs: string): string {
   const utm = u.match(/^UTM(29|30|31)$/);
   if (utm) return `EPSG:258${utm[1]}`;
   // EPSG:4326 · EPSG::4326 · .../crs/EPSG/0/4326 · urn:ogc:def:crs:EPSG:6.6:4326
-  const epsg =
-    u.match(/EPSG(?:[:/]\d{1,3}(?:\.\d+)*(?=[:/]))?[^0-9]*(\d{4,6})/) ?? u.match(/^(\d{4,6})$/);
+  const epsg = u.match(/EPSG(?:[:/]\d{1,3}(?:\.\d+)*(?=[:/]))?[^0-9]*(\d{4,6})/) ?? u.match(/^(\d{4,6})$/);
   if (epsg) return `EPSG:${epsg[1]}`;
   return crs;
 }
@@ -140,16 +215,14 @@ export function webMercatorToLonLat(x: number, y: number): [number, number] {
 export function reprojectGeometry(
   geometry: { type: string; coordinates?: unknown; geometries?: unknown[] } | null,
   fromCrs: string,
-  toCrs: string
+  toCrs: string,
 ): typeof geometry {
   if (!geometry) return geometry;
   if (normalizeCrs(fromCrs) === normalizeCrs(toCrs)) return geometry;
   if (geometry.type === 'GeometryCollection' && Array.isArray(geometry.geometries)) {
     return {
       ...geometry,
-      geometries: geometry.geometries.map((g) =>
-        reprojectGeometry(g as typeof geometry, fromCrs, toCrs)
-      ),
+      geometries: geometry.geometries.map((g) => reprojectGeometry(g as typeof geometry, fromCrs, toCrs)),
     };
   }
   if (geometry.coordinates != null) {
@@ -173,7 +246,10 @@ export interface CrsGuess {
 
 /** Collect min/max of the first positions found (cheap sampling, enough to classify magnitudes). */
 function sampleExtent(features: Array<{ geometry?: { coordinates?: unknown } | null }>) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   let seen = 0;
   const visit = (c: unknown): void => {
     if (seen > 5000 || !Array.isArray(c)) return;
@@ -198,10 +274,7 @@ function sampleExtent(features: Array<{ geometry?: { coordinates?: unknown } | n
  * - With no declaration, coordinates inside ±180/±90 are WGS84; otherwise the magnitudes
  *   suggest a projected CRS and the layer is flagged as "assumed" so the user can fix it.
  */
-export function detectCrs(
-  features: Array<{ geometry?: { coordinates?: unknown } | null }>,
-  declared?: string
-): CrsGuess {
+export function detectCrs(features: Array<{ geometry?: { coordinates?: unknown } | null }>, declared?: string): CrsGuess {
   if (declared) {
     const norm = normalizeCrs(declared);
     if (isSupportedCrs(norm)) return { crs: norm, assumed: false };

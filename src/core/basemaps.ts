@@ -40,9 +40,30 @@ const OFM_ATTR = 'OpenFreeMap · © OpenMapTiles · Data from OpenStreetMap';
 const OFM_URL = 'https://openfreemap.org/';
 
 export const BASEMAPS: readonly BasemapDef[] = [
-  { id: 'dark-vector', label: 'Vector Grafito Oscuro', labelKey: msg('basemaps.vector_grafito_oscuro'), kind: 'canvas', light: false, background: '#11141b' },
-  { id: 'light-vector', label: 'Cartográfico Claro', labelKey: msg('basemaps.cartografico_claro'), kind: 'canvas', light: true, background: '#eef2f6' },
-  { id: 'topo-grid', label: 'Retícula Topográfica', labelKey: msg('basemaps.reticula_topografica'), kind: 'canvas', light: false, background: '#0d1520' },
+  {
+    id: 'dark-vector',
+    label: 'Vector Grafito Oscuro',
+    labelKey: msg('basemaps.vector_grafito_oscuro'),
+    kind: 'canvas',
+    light: false,
+    background: '#11141b',
+  },
+  {
+    id: 'light-vector',
+    label: 'Cartográfico Claro',
+    labelKey: msg('basemaps.cartografico_claro'),
+    kind: 'canvas',
+    light: true,
+    background: '#eef2f6',
+  },
+  {
+    id: 'topo-grid',
+    label: 'Retícula Topográfica',
+    labelKey: msg('basemaps.reticula_topografica'),
+    kind: 'canvas',
+    light: false,
+    background: '#0d1520',
+  },
   {
     id: 'osm-tiles',
     label: 'OpenStreetMap',
@@ -67,7 +88,8 @@ export const BASEMAPS: readonly BasemapDef[] = [
   },
   {
     id: 'geoapify-positron',
-    label: 'Geoapify · Positron (gris)', labelKey: msg('basemaps.geoapify_positron'),
+    label: 'Geoapify · Positron (gris)',
+    labelKey: msg('basemaps.geoapify_positron'),
     kind: 'raster',
     light: true,
     background: '#eef2f6',
@@ -89,7 +111,8 @@ export const BASEMAPS: readonly BasemapDef[] = [
   },
   {
     id: 'openfreemap-liberty',
-    label: 'OpenFreeMap · Liberty (vectorial)', labelKey: msg('basemaps.ofm_liberty'),
+    label: 'OpenFreeMap · Liberty (vectorial)',
+    labelKey: msg('basemaps.ofm_liberty'),
     kind: 'vector',
     light: true,
     background: '#eef2f6',
@@ -99,7 +122,8 @@ export const BASEMAPS: readonly BasemapDef[] = [
   },
   {
     id: 'openfreemap-positron',
-    label: 'OpenFreeMap · Positron (vectorial)', labelKey: msg('basemaps.ofm_positron'),
+    label: 'OpenFreeMap · Positron (vectorial)',
+    labelKey: msg('basemaps.ofm_positron'),
     kind: 'vector',
     light: true,
     background: '#eef2f6',

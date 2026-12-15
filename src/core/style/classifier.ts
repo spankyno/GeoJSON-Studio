@@ -49,11 +49,7 @@ export function uniqueValues(features: GeoFeature[], field: string, limit = 24):
   return Array.from(set).sort((a, b) => compareText(a, b));
 }
 
-export function buildCategorizedStyle(
-  features: GeoFeature[],
-  field: string,
-  palette: string[] = DEFAULT_PALETTE
-): LayerStyleConfig {
+export function buildCategorizedStyle(features: GeoFeature[], field: string, palette: string[] = DEFAULT_PALETTE): LayerStyleConfig {
   const values = uniqueValues(features, field);
   const categories: Record<string, string> = {};
   values.forEach((v, i) => {
@@ -62,11 +58,7 @@ export function buildCategorizedStyle(
   return { mode: 'categorized', field, categories };
 }
 
-export function computeBreaks(
-  values: number[],
-  classCount: number,
-  method: GraduatedMethod
-): number[] {
+export function computeBreaks(values: number[], classCount: number, method: GraduatedMethod): number[] {
   if (values.length === 0) return [];
   const sorted = [...values].sort((a, b) => a - b);
   const n = Math.max(2, Math.min(classCount, 12));
@@ -94,11 +86,9 @@ export function buildGraduatedStyle(
   field: string,
   classCount = 5,
   method: GraduatedMethod = 'quantile',
-  palette: string[] = DEFAULT_PALETTE
+  palette: string[] = DEFAULT_PALETTE,
 ): LayerStyleConfig {
-  const nums = features
-    .map((f) => toNumber(f.properties?.[field]))
-    .filter((n): n is number => n !== null);
+  const nums = features.map((f) => toNumber(f.properties?.[field])).filter((n): n is number => n !== null);
   const breaks = computeBreaks(nums, classCount, method);
   const colors = palette.slice(0, Math.max(1, breaks.length - 1));
   while (colors.length < Math.max(1, breaks.length - 1)) {
@@ -108,11 +98,7 @@ export function buildGraduatedStyle(
 }
 
 /** Resolve stroke/fill color for a feature given layer style + base color. */
-export function resolveFeatureColor(
-  feature: GeoFeature,
-  style: LayerStyleConfig | undefined,
-  baseColor: string
-): string {
+export function resolveFeatureColor(feature: GeoFeature, style: LayerStyleConfig | undefined, baseColor: string): string {
   if (!style || style.mode === 'single') {
     return style?.singleColor || baseColor;
   }

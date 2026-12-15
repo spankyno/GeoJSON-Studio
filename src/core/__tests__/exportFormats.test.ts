@@ -25,8 +25,19 @@ const pt = (x: number, y: number, props: Record<string, unknown> = {}): GeoFeatu
   properties: props as GeoFeature['properties'],
   geometry: { type: 'Point', coordinates: [x, y] },
 });
-const clockwise = [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]];
-const parse: XmlParser = (t) => new DOMParser({ onError: (_l: string, m: string) => { throw new Error(m); } }).parseFromString(t, 'text/xml') as unknown as Document;
+const clockwise = [
+  [0, 0],
+  [0, 1],
+  [1, 1],
+  [1, 0],
+  [0, 0],
+];
+const parse: XmlParser = (t) =>
+  new DOMParser({
+    onError: (_l: string, m: string) => {
+      throw new Error(m);
+    },
+  }).parseFromString(t, 'text/xml') as unknown as Document;
 
 describe('3.3 GeoJSON RFC 7946 strict', () => {
   it('is always WGS84 and never writes a crs member, even if another CRS is requested', () => {
@@ -54,7 +65,13 @@ describe('3.3 GeoJSON RFC 7946 strict', () => {
   });
 
   it('winds polygons by the right-hand rule: exterior counter-clockwise, holes clockwise', () => {
-    const hole = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]]; // counter-clockwise: wrong for a hole
+    const hole = [
+      [0.2, 0.2],
+      [0.8, 0.2],
+      [0.8, 0.8],
+      [0.2, 0.8],
+      [0.2, 0.2],
+    ]; // counter-clockwise: wrong for a hole
     const g = rewindGeometry({ type: 'Polygon', coordinates: [clockwise, hole] });
     const [outer, inner] = g!.coordinates as number[][][];
     expect(outer).toEqual([...clockwise].reverse());
@@ -89,7 +106,10 @@ describe('3.3 GeoJSON RFC 7946 strict', () => {
   });
 
   it('crsExportNotice names the layers that will be reprojected, only for WGS84-only formats', () => {
-    const src = [{ name: 'Parcelas', crs: 'EPSG:25830' }, { name: 'Calles', crs: 'EPSG:4326' }];
+    const src = [
+      { name: 'Parcelas', crs: 'EPSG:25830' },
+      { name: 'Calles', crs: 'EPSG:4326' },
+    ];
     expect(crsExportNotice('geojson', src)).toMatch(/RFC 7946.*«Parcelas» \(EPSG:25830\)/);
     expect(crsExportNotice('kml', src)).toMatch(/KML/);
     expect(crsExportNotice('geojson', [src[1]])).toBeNull();
@@ -102,7 +122,28 @@ describe('3.3 GeoJSON RFC 7946 strict', () => {
 describe('3.2 KML export', () => {
   const feats: GeoFeature[] = [
     pt(-3.7, 40.4, { name: 'A & <B>', description: 'desc', pop: 150, nulo: null, ctrl: 'a\u0001b' }),
-    { type: 'Feature', id: 2, properties: { name: 'P' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]], [[0.2, 0.1], [0.5, 0.1], [0.5, 0.4], [0.2, 0.1]]] } },
+    {
+      type: 'Feature',
+      id: 2,
+      properties: { name: 'P' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+          [
+            [0.2, 0.1],
+            [0.5, 0.1],
+            [0.5, 0.4],
+            [0.2, 0.1],
+          ],
+        ],
+      },
+    },
     { type: 'Feature', id: 3, properties: {}, geometry: null },
   ];
 
@@ -128,13 +169,29 @@ describe('3.2 KML export', () => {
   });
 
   it('keeps altitude and writes MultiGeometry for multi types', () => {
-    const f: GeoFeature = { type: 'Feature', id: 1, properties: {}, geometry: { type: 'MultiPoint', coordinates: [[1, 2, 30], [3, 4]] } };
+    const f: GeoFeature = {
+      type: 'Feature',
+      id: 1,
+      properties: {},
+      geometry: {
+        type: 'MultiPoint',
+        coordinates: [
+          [1, 2, 30],
+          [3, 4],
+        ],
+      },
+    };
     const { content } = featuresToKml([f], 'x');
-    expect(content).toContain('<MultiGeometry><Point><coordinates>1,2,30</coordinates></Point><Point><coordinates>3,4</coordinates></Point></MultiGeometry>');
+    expect(content).toContain(
+      '<MultiGeometry><Point><coordinates>1,2,30</coordinates></Point><Point><coordinates>3,4</coordinates></Point></MultiGeometry>',
+    );
   });
 
   it('through generateExportContent: WGS84 forced, mime type and extension', () => {
-    const r = fileService.generateExportContent([pt(440000, 4474000, { name: 'M' })], opts({ format: 'kml', sourceCrs: 'EPSG:25830', crs: 'EPSG:25830' }));
+    const r = fileService.generateExportContent(
+      [pt(440000, 4474000, { name: 'M' })],
+      opts({ format: 'kml', sourceCrs: 'EPSG:25830', crs: 'EPSG:25830' }),
+    );
     expect(r.ext).toBe('kml');
     expect(r.mimeType).toBe('application/vnd.google-earth.kml+xml');
     const m = /<coordinates>(-?[\d.]+),(-?[\d.]+)<\/coordinates>/.exec(r.content)!;
@@ -148,7 +205,13 @@ describe('3.2 GPX export', () => {
     type: 'Feature',
     id: 2,
     properties: props as GeoFeature['properties'],
-    geometry: { type: 'LineString', coordinates: [[-3, 40, 1], [-3.1, 40.1, 2]] },
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [-3, 40, 1],
+        [-3.1, 40.1, 2],
+      ],
+    },
   });
 
   it('writes waypoints, routes and tracks in GPX 1.1 order, with elevation and valid time only', () => {
@@ -167,7 +230,22 @@ describe('3.2 GPX export', () => {
   });
 
   it('polygons are skipped and reported, never silently written', () => {
-    const poly: GeoFeature = { type: 'Feature', id: 1, properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } };
+    const poly: GeoFeature = {
+      type: 'Feature',
+      id: 1,
+      properties: {},
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+        ],
+      },
+    };
     const r = fileService.generateExportContent([poly, pt(1, 2)], opts({ format: 'gpx' }));
     expect(r.ext).toBe('gpx');
     expect(r.warnings.join(' ')).toMatch(/1 registro\(s\) poligonal/);
@@ -178,7 +256,13 @@ describe('3.2 GPX export', () => {
     const r = featuresToGpx([line({ name: 'T' }), pt(-3, 40, { name: 'W' })], 'doc');
     const { features } = await featuresFromXml(r.content, 'gpx', 'x.gpx', parse);
     const track = features.find((f) => f.properties?.name === 'T')!;
-    expect(track.geometry).toEqual({ type: 'LineString', coordinates: [[-3, 40, 1], [-3.1, 40.1, 2]] });
+    expect(track.geometry).toEqual({
+      type: 'LineString',
+      coordinates: [
+        [-3, 40, 1],
+        [-3.1, 40.1, 2],
+      ],
+    });
     expect(features.find((f) => f.properties?.name === 'W')!.geometry).toEqual({ type: 'Point', coordinates: [-3, 40] });
   });
 });

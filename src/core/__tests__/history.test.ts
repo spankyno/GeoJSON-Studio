@@ -30,7 +30,14 @@ function mkLayer(id: string, n = 5, over: Partial<GeoLayer> = {}): GeoLayer {
       properties: { name: `n${i}`, v: i },
       geometry: {
         type: 'Polygon' as const,
-        coordinates: [[[500000 + i * 100, 4400000], [500000 + i * 100 + 50, 4400000], [500000 + i * 100 + 50, 4400050], [500000 + i * 100, 4400000]]],
+        coordinates: [
+          [
+            [500000 + i * 100, 4400000],
+            [500000 + i * 100 + 50, 4400000],
+            [500000 + i * 100 + 50, 4400050],
+            [500000 + i * 100, 4400000],
+          ],
+        ],
       },
     })),
     geometryType: 'Polygon',
@@ -221,7 +228,20 @@ describe('layer properties are undoable now', () => {
 
   it('undoing a reprojection restores the coordinates AND the CRS together (one step)', () => {
     const before = layerOf('a').features;
-    const moved = before.map((f) => ({ ...f, geometry: { ...f.geometry!, coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } }));
+    const moved = before.map((f) => ({
+      ...f,
+      geometry: {
+        ...f.geometry!,
+        coordinates: [
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+        ],
+      },
+    }));
     store().replaceActiveLayerFeatures(moved, 'Reproyectar', 'x');
     store().updateLayerCrs('a', 'EPSG:4326', { recordHistory: false });
     expect(store().past).toHaveLength(1); // no extra step for the CRS label
@@ -339,8 +359,21 @@ describe('nothing mutates layers or features in place (state is deep-frozen)', (
       ['duplicateLayer', () => store().duplicateLayer('a')],
       ['addEmptyLayer', () => store().addEmptyLayer('nueva')],
       ['importLayers', () => store().importLayers([mkLayer('c', 3)])],
-      ['undo x3', () => { store().undo(); store().undo(); store().undo(); }],
-      ['redo x2', () => { store().redo(); store().redo(); }],
+      [
+        'undo x3',
+        () => {
+          store().undo();
+          store().undo();
+          store().undo();
+        },
+      ],
+      [
+        'redo x2',
+        () => {
+          store().redo();
+          store().redo();
+        },
+      ],
       ['deleteLayer', () => store().deleteLayer('b')],
     ];
     for (const [name, fn] of run) {
@@ -352,13 +385,35 @@ describe('nothing mutates layers or features in place (state is deep-frozen)', (
   it('the data services the tools call (calculator, SQL, filter, truncation)', () => {
     const features = deepFreeze(mkLayer('a', 20).features);
     const sel = new Set(['f1', 'f2']);
-    expect(() => dataOperationsService.applyFieldCalculation(features, { mode: 'create', fieldName: 'doble', expression: 'properties.v * 2', scope: 'all' }, sel)).not.toThrow();
-    expect(() => dataOperationsService.applyFieldCalculation(features, { mode: 'update', fieldName: 'v', expression: 'properties.v + 1', scope: 'selected' }, sel)).not.toThrow();
-    expect(() => dataOperationsService.applyFieldCalculation(features, { mode: 'rename', fieldName: 'name', targetName: 'nombre', scope: 'all' }, sel)).not.toThrow();
-    expect(() => dataOperationsService.applyFieldCalculation(features, { mode: 'delete', fieldName: 'name', scope: 'all' }, sel)).not.toThrow();
-    expect(() => dataOperationsService.applyFieldCalculation(features, { mode: 'cast', fieldName: 'v', targetType: 'string', scope: 'all' }, sel)).not.toThrow();
-    expect(() => dataOperationsService.applyDecimalTruncation(features, { fieldName: 'v', decimals: 1, method: 'round', scope: 'all' }, sel)).not.toThrow();
-    expect(() => dataOperationsService.executeSql("UPDATE features SET properties.name = 'z' WHERE properties.v > 3", features)).not.toThrow();
+    expect(() =>
+      dataOperationsService.applyFieldCalculation(
+        features,
+        { mode: 'create', fieldName: 'doble', expression: 'properties.v * 2', scope: 'all' },
+        sel,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      dataOperationsService.applyFieldCalculation(
+        features,
+        { mode: 'update', fieldName: 'v', expression: 'properties.v + 1', scope: 'selected' },
+        sel,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      dataOperationsService.applyFieldCalculation(features, { mode: 'rename', fieldName: 'name', targetName: 'nombre', scope: 'all' }, sel),
+    ).not.toThrow();
+    expect(() =>
+      dataOperationsService.applyFieldCalculation(features, { mode: 'delete', fieldName: 'name', scope: 'all' }, sel),
+    ).not.toThrow();
+    expect(() =>
+      dataOperationsService.applyFieldCalculation(features, { mode: 'cast', fieldName: 'v', targetType: 'string', scope: 'all' }, sel),
+    ).not.toThrow();
+    expect(() =>
+      dataOperationsService.applyDecimalTruncation(features, { fieldName: 'v', decimals: 1, method: 'round', scope: 'all' }, sel),
+    ).not.toThrow();
+    expect(() =>
+      dataOperationsService.executeSql("UPDATE features SET properties.name = 'z' WHERE properties.v > 3", features),
+    ).not.toThrow();
     expect(() => dataOperationsService.executeSql('DELETE FROM features WHERE properties.v > 3', features)).not.toThrow();
     expect(() => dataOperationsService.executeSql('SELECT * FROM features ORDER BY properties.v DESC LIMIT 3', features)).not.toThrow();
     expect(() => dataOperationsService.evaluateFilterExpression(features, 'properties.v > 3')).not.toThrow();
@@ -366,11 +421,33 @@ describe('nothing mutates layers or features in place (state is deep-frozen)', (
 
   it('the geometry services the tools call (simplify, clean, buffer, dissolve)', async () => {
     const features = deepFreeze(mkLayer('a', 30).features);
-    const cfg = { algorithm: 'douglas-peucker' as const, tolerance: 10, preserveTopology: true, preserveBorders: false, previewActive: false, snapTolerance: 0.1 };
+    const cfg = {
+      algorithm: 'douglas-peucker' as const,
+      tolerance: 10,
+      preserveTopology: true,
+      preserveBorders: false,
+      previewActive: false,
+      snapTolerance: 0.1,
+    };
     expect(() => geospatialService.previewSimplification(features, cfg, 'EPSG:25830')).not.toThrow();
     expect(() => geospatialService.previewSimplification(features, { ...cfg, preserveTopology: false }, 'EPSG:25830')).not.toThrow();
-    const p = { sliverAreaThreshold: 0.5, snapTolerance: 0.2, duplicateCheckGeometry: true, duplicateCheckAttributes: false, mergeMaxGap: 1 };
-    for (const op of ['remove-slivers', 'fix-self-intersections', 'repair-polygons', 'remove-empty', 'remove-duplicates', 'merge-segments', 'remove-redundant-vertices', 'normalize-geometries'] as const) {
+    const p = {
+      sliverAreaThreshold: 0.5,
+      snapTolerance: 0.2,
+      duplicateCheckGeometry: true,
+      duplicateCheckAttributes: false,
+      mergeMaxGap: 1,
+    };
+    for (const op of [
+      'remove-slivers',
+      'fix-self-intersections',
+      'repair-polygons',
+      'remove-empty',
+      'remove-duplicates',
+      'merge-segments',
+      'remove-redundant-vertices',
+      'normalize-geometries',
+    ] as const) {
       expect(() => geospatialService.applyCleaningDetailed(features, op, p, 'EPSG:25830'), op).not.toThrow();
     }
     expect(() => dissolveFeatures(features, 'name')).not.toThrow();

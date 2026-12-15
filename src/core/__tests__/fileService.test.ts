@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { topology } from 'topojson-server';
 import { fromWgs84 } from '../projections/crs';
 import { GeoFeature } from '../../types/gis';
-import {
-  featuresFromTopoJSON,
-  fileService,
-  parseWkt,
-  toWkt,
-} from '../../services/fileService';
+import { featuresFromTopoJSON, fileService, parseWkt, toWkt } from '../../services/fileService';
 
 const square = (x: number, y: number, size = 1): number[][] => [
   [x, y],
@@ -43,8 +38,14 @@ describe('WKT', () => {
   });
 
   it('accepts both MULTIPOINT syntaxes, Z values, SRID prefix and EMPTY', () => {
-    expect(parseWkt('MULTIPOINT ((1 2), (3 4))')!.coordinates).toEqual([[1, 2], [3, 4]]);
-    expect(parseWkt('MULTIPOINT (1 2, 3 4)')!.coordinates).toEqual([[1, 2], [3, 4]]);
+    expect(parseWkt('MULTIPOINT ((1 2), (3 4))')!.coordinates).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+    expect(parseWkt('MULTIPOINT (1 2, 3 4)')!.coordinates).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
     expect(parseWkt('POINT Z (1 2 3)')!.coordinates).toEqual([1, 2, 3]);
     expect(parseWkt('SRID=4326;POINT (1 2)')!.coordinates).toEqual([1, 2]);
     expect(parseWkt('POLYGON EMPTY')!.type).toBe('Polygon');
@@ -95,9 +96,7 @@ describe('TopoJSON import', () => {
 describe('export CRS', () => {
   it('uses the layer CRS as source (UTM data was treated as lon/lat before)', () => {
     const [x, y] = fromWgs84(-3.7038, 40.4168, 'EPSG:25830');
-    const f: GeoFeature[] = [
-      { type: 'Feature', id: 1, properties: {}, geometry: { type: 'Point', coordinates: [x, y] } },
-    ];
+    const f: GeoFeature[] = [{ type: 'Feature', id: 1, properties: {}, geometry: { type: 'Point', coordinates: [x, y] } }];
     const { content } = fileService.generateExportContent(f, {
       ...baseExport,
       format: 'geojson',

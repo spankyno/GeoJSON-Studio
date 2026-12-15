@@ -1,9 +1,6 @@
 import { GeoFeature, PropertyValue, SqlExecutionResult } from '../types/gis';
 import { getFeatureKey } from './geospatialService';
-import {
-  safeEvaluateFilter,
-  safeEvaluateFieldExpression,
-} from '../core/expressions/safeEvaluator';
+import { safeEvaluateFilter, safeEvaluateFieldExpression } from '../core/expressions/safeEvaluator';
 import { t } from '../i18n';
 import { compareText } from '../i18n/format';
 
@@ -28,10 +25,7 @@ export const dataOperationsService = {
    * Evaluates a JS filter expression against a GeoFeature safely (no eval / no global access).
    * Example: feature.properties.population > 5000 && feature.geometry.type === 'Polygon'
    */
-  evaluateFilterExpression(
-    features: GeoFeature[],
-    expression: string
-  ): { matchingIds: string[]; error?: string } {
+  evaluateFilterExpression(features: GeoFeature[], expression: string): { matchingIds: string[]; error?: string } {
     return safeEvaluateFilter(features, expression);
   },
 
@@ -39,10 +33,7 @@ export const dataOperationsService = {
    * Parses and executes a model SQL query on the active layer's features.
    * Supports SELECT, UPDATE, DELETE on `features` with `properties.<field>` predicates.
    */
-  executeSql(
-    query: string,
-    features: GeoFeature[]
-  ): { result: SqlExecutionResult; updatedFeatures?: GeoFeature[] } {
+  executeSql(query: string, features: GeoFeature[]): { result: SqlExecutionResult; updatedFeatures?: GeoFeature[] } {
     const start = performance.now();
     const cleanSql = query.trim().replace(/;+\s*$/, '');
 
@@ -105,9 +96,7 @@ export const dataOperationsService = {
       }
 
       // comparison
-      const cmpMatch = c.match(
-        /^properties\.([a-zA-Z0-9_]+)\s*(=|!=|<>|>=|<=|>|<)\s*(.+)$/i
-      );
+      const cmpMatch = c.match(/^properties\.([a-zA-Z0-9_]+)\s*(=|!=|<>|>=|<=|>|<)\s*(.+)$/i);
       if (cmpMatch) {
         const prop = cmpMatch[1];
         const op = cmpMatch[2];
@@ -115,10 +104,7 @@ export const dataOperationsService = {
         const lhs = feature.properties?.[prop];
 
         let rhs: PropertyValue = rawRhs;
-        if (
-          (rawRhs.startsWith("'") && rawRhs.endsWith("'")) ||
-          (rawRhs.startsWith('"') && rawRhs.endsWith('"'))
-        ) {
+        if ((rawRhs.startsWith("'") && rawRhs.endsWith("'")) || (rawRhs.startsWith('"') && rawRhs.endsWith('"'))) {
           rhs = rawRhs.slice(1, -1);
         } else if (rawRhs.toLowerCase() === 'true') {
           rhs = true;
@@ -149,9 +135,7 @@ export const dataOperationsService = {
         }
       }
 
-      throw new Error(
-        t('dataOperations.clausula_where_no_reconocida_usa', { c })
-      );
+      throw new Error(t('dataOperations.clausula_where_no_reconocida_usa', { c }));
     };
 
     const matchWhere = (feature: GeoFeature, whereClause?: string): boolean => {
@@ -168,7 +152,7 @@ export const dataOperationsService = {
     try {
       // 1. SELECT  [... WHERE ...] [ORDER BY properties.x [ASC|DESC]] [LIMIT n]
       const selectMatch = cleanSql.match(
-        /^SELECT\s+(.+?)\s+FROM\s+features(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+properties\.([a-zA-Z0-9_]+)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?$/i
+        /^SELECT\s+(.+?)\s+FROM\s+features(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+properties\.([a-zA-Z0-9_]+)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?$/i,
       );
       if (selectMatch) {
         const selectColsRaw = selectMatch[1].trim();
@@ -199,9 +183,7 @@ export const dataOperationsService = {
         if (aggMatch) {
           const fn = aggMatch[1].toUpperCase();
           const field = aggMatch[2];
-          const nums = matched
-            .map((f) => Number(f.properties?.[field]))
-            .filter((n) => Number.isFinite(n));
+          const nums = matched.map((f) => Number(f.properties?.[field])).filter((n) => Number.isFinite(n));
           const sum = nums.reduce((a, b) => a + b, 0);
           const value = fn === 'AVG' ? (nums.length ? sum / nums.length : null) : sum;
           const col = fn.toLowerCase();
@@ -237,13 +219,8 @@ export const dataOperationsService = {
           matched = matched.slice(0, Math.max(0, limitN));
         }
 
-        const allKeys = Array.from(
-          new Set(matched.flatMap((f) => Object.keys(f.properties ?? {})))
-        );
-        const columns =
-          selectColsRaw === '*'
-            ? allKeys
-            : selectColsRaw.split(',').map((c) => c.trim().replace(/^properties\./i, ''));
+        const allKeys = Array.from(new Set(matched.flatMap((f) => Object.keys(f.properties ?? {}))));
+        const columns = selectColsRaw === '*' ? allKeys : selectColsRaw.split(',').map((c) => c.trim().replace(/^properties\./i, ''));
 
         const rows = matched.map((f) => {
           const row: Record<string, PropertyValue> = {};
@@ -270,9 +247,7 @@ export const dataOperationsService = {
       const deleteMatch = cleanSql.match(/^DELETE\s+FROM\s+features(?:\s+WHERE\s+(.+))?$/i);
       if (deleteMatch) {
         const whereClause = deleteMatch[1];
-        const remaining = whereClause
-          ? features.filter((f) => !matchWhere(f, whereClause))
-          : [];
+        const remaining = whereClause ? features.filter((f) => !matchWhere(f, whereClause)) : [];
         const deletedCount = features.length - remaining.length;
 
         return {
@@ -290,19 +265,14 @@ export const dataOperationsService = {
       }
 
       // 3. UPDATE
-      const updateMatch = cleanSql.match(
-        /^UPDATE\s+features\s+SET\s+properties\.([a-zA-Z0-9_]+)\s*=\s*(.+?)(?:\s+WHERE\s+(.+))?$/i
-      );
+      const updateMatch = cleanSql.match(/^UPDATE\s+features\s+SET\s+properties\.([a-zA-Z0-9_]+)\s*=\s*(.+?)(?:\s+WHERE\s+(.+))?$/i);
       if (updateMatch) {
         const targetProp = updateMatch[1];
         const rawVal = updateMatch[2].trim();
         const whereClause = updateMatch[3];
 
         let parsedVal: PropertyValue = rawVal;
-        if (
-          (rawVal.startsWith("'") && rawVal.endsWith("'")) ||
-          (rawVal.startsWith('"') && rawVal.endsWith('"'))
-        ) {
+        if ((rawVal.startsWith("'") && rawVal.endsWith("'")) || (rawVal.startsWith('"') && rawVal.endsWith('"'))) {
           parsedVal = rawVal.slice(1, -1);
         } else if (rawVal.toLowerCase() === 'null') {
           parsedVal = null;
@@ -344,9 +314,7 @@ export const dataOperationsService = {
       }
 
       // 4. INSERT INTO features (properties.a, properties.b) VALUES (1, 'x')
-      const insertMatch = cleanSql.match(
-        /^INSERT\s+INTO\s+features\s*\(([^)]+)\)\s*VALUES\s*\((.+)\)$/i
-      );
+      const insertMatch = cleanSql.match(/^INSERT\s+INTO\s+features\s*\(([^)]+)\)\s*VALUES\s*\((.+)\)$/i);
       if (insertMatch) {
         const cols = insertMatch[1].split(',').map((c) => c.trim().replace(/^properties\./i, ''));
         const rawVals = insertMatch[2].split(',').map((v) => v.trim());
@@ -356,10 +324,7 @@ export const dataOperationsService = {
         const props: Record<string, PropertyValue> = {};
         cols.forEach((col, i) => {
           const raw = rawVals[i];
-          if (
-            (raw.startsWith("'") && raw.endsWith("'")) ||
-            (raw.startsWith('"') && raw.endsWith('"'))
-          ) {
+          if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
             props[col] = raw.slice(1, -1);
           } else if (raw.toLowerCase() === 'null') {
             props[col] = null;
@@ -407,8 +372,7 @@ export const dataOperationsService = {
           affectedCount: 0,
           executionMs: Math.round((performance.now() - start) * 100) / 100,
           message: t('dataOperations.sentencia_sql_no_soportada'),
-          error:
-            t('dataOperations.usa_select_from_features_where'),
+          error: t('dataOperations.usa_select_from_features_where'),
         },
       };
     } catch (err) {
@@ -433,7 +397,7 @@ export const dataOperationsService = {
   applyFieldCalculation(
     features: GeoFeature[],
     req: FieldCalculationRequest,
-    selectedIds: Set<string>
+    selectedIds: Set<string>,
   ): { updatedFeatures: GeoFeature[]; previewValues: Array<{ id: string; value: PropertyValue }>; error?: string } {
     try {
       const previewValues: Array<{ id: string; value: PropertyValue }> = [];
@@ -462,7 +426,7 @@ export const dataOperationsService = {
         switch (req.mode) {
           case 'create':
           case 'update': {
-            const val = calcFn ? calcFn(f, idx) : props[req.fieldName] ?? null;
+            const val = calcFn ? calcFn(f, idx) : (props[req.fieldName] ?? null);
             props[req.fieldName] = val;
             previewValues.push({ id: key, value: val });
             return { ...f, properties: props };
@@ -513,7 +477,7 @@ export const dataOperationsService = {
   applyDecimalTruncation(
     features: GeoFeature[],
     req: DecimalTruncationRequest,
-    selectedIds: Set<string>
+    selectedIds: Set<string>,
   ): { updatedFeatures: GeoFeature[]; previewSamples: Array<{ id: string; before: PropertyValue; after: PropertyValue }> } {
     const factor = Math.pow(10, Math.max(0, Math.min(10, req.decimals)));
     const previewSamples: Array<{ id: string; before: PropertyValue; after: PropertyValue }> = [];
@@ -525,10 +489,7 @@ export const dataOperationsService = {
       if (!inScope || typeof raw !== 'number' || !Number.isFinite(raw)) {
         return f;
       }
-      const nextVal =
-        req.method === 'round'
-          ? Math.round(raw * factor) / factor
-          : Math.trunc(raw * factor) / factor;
+      const nextVal = req.method === 'round' ? Math.round(raw * factor) / factor : Math.trunc(raw * factor) / factor;
 
       if (previewSamples.length < 6) {
         previewSamples.push({ id: key, before: raw, after: nextVal });

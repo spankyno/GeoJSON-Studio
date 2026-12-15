@@ -23,10 +23,7 @@ const baseConfig: SimplificationConfig = {
 describe('previewSimplification', () => {
   it('reduces vertex count with Douglas-Peucker', () => {
     const features = [lineFeature(200)];
-    const { metrics, simplifiedFeatures } = geospatialService.previewSimplification(
-      features,
-      baseConfig
-    );
+    const { metrics, simplifiedFeatures } = geospatialService.previewSimplification(features, baseConfig);
     expect(metrics.simplifiedVertices).toBeLessThan(metrics.originalVertices);
     expect(simplifiedFeatures[0].geometry?.type).toBe('LineString');
     expect(simplifiedFeatures[0].properties?.name).toBe('dense');
@@ -85,7 +82,13 @@ describe('previewCleaning', () => {
 describe('worker parity', () => {
   it('worker handler returns exactly what the service returns (incl. topology flags)', async () => {
     const { handleWorkerMessage } = await import('../../workers/geoWorker');
-    const shared = [[0, 0], [0.01, 0.0001], [0.02, 0], [0.03, 0.0002], [0.04, 0]];
+    const shared = [
+      [0, 0],
+      [0.01, 0.0001],
+      [0.02, 0],
+      [0.03, 0.0002],
+      [0.04, 0],
+    ];
     const features: GeoFeature[] = [
       { type: 'Feature', id: 1, properties: {}, geometry: { type: 'LineString', coordinates: shared } },
       { type: 'Feature', id: 2, properties: {}, geometry: { type: 'LineString', coordinates: shared.slice(1, 4) } },

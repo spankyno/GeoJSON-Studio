@@ -12,14 +12,12 @@ import {
 } from '../core/history/snapshot';
 import { newLayerId } from '../core/ids';
 import { DEMO_LAYERS, LAYER_PALETTE } from '../data/demoGeoJSON';
-import { fileService } from '../services/fileService';
 import { projectStorage, type StorageKind } from '../services/projectStorage';
 import { geospatialService, getFeatureKey } from '../services/geospatialService';
 import {
   BasemapStyle,
   BottomPanelTab,
   ChangelogEntry,
-  CleaningOperationId,
   CleaningParams,
   CleaningPreviewResult,
   ConfirmDialogState,
@@ -135,13 +133,7 @@ interface StudioState {
   loadDemoProject: () => void;
 
   // History
-  pushHistory: (
-    actionLabel: string,
-    layerName?: string,
-    summary?: string,
-    forceFull?: boolean,
-    opts?: HistoryOptions
-  ) => void;
+  pushHistory: (actionLabel: string, layerName?: string, summary?: string, forceFull?: boolean, opts?: HistoryOptions) => void;
   undo: () => void;
   redo: () => void;
 
@@ -230,8 +222,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set({ activeJob: { kind, label, progress: 0 } });
     return true;
   },
-  setJobProgress: (progress) =>
-    set((state) => (state.activeJob ? { activeJob: { ...state.activeJob, progress } } : state)),
+  setJobProgress: (progress) => set((state) => (state.activeJob ? { activeJob: { ...state.activeJob, progress } } : state)),
   finishJob: () => set({ activeJob: null }),
 
   theme: 'dark',
@@ -345,7 +336,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (get().hydrated) return;
     // A browser that never answers must not leave the app on a blank screen
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
-    let result: Awaited<ReturnType<typeof projectStorage.load>> | null = null;
+    let result: Awaited<ReturnType<typeof projectStorage.load>> | null;
     try {
       result = await Promise.race([projectStorage.load(), timeout]);
     } catch {
@@ -391,9 +382,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       get().addToast({
         type: 'error',
         title: t('useStudioStore.no_se_pudo_guardar_el'),
-        message: quota
-          ? t('useStudioStore.no_queda_espacio_en_el')
-          : t('useStudioStore.el_navegador_rechazo_la_escritura'),
+        message: quota ? t('useStudioStore.no_queda_espacio_en_el') : t('useStudioStore.el_navegador_rechazo_la_escritura'),
       });
       get().addOperationLog({
         category: 'layer',
@@ -575,7 +564,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       t('useStudioStore.importar_capas'),
       newLayers.map((l) => l.name).join(', '),
       t('store.archivos_importados', { count: newLayers.length }),
-      true
+      true,
     );
     // Surface import warnings (assumed/unsupported CRS...) once, then drop them from the layer
     for (const l of newLayers) {
@@ -590,9 +579,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     }
     const needsCrs = newLayers.filter((l) => l.crsNeedsConfirmation).map((l) => l.id);
-    const cleanLayers = newLayers.map(
-      ({ importWarnings: _w, crsNeedsConfirmation: _c, ...rest }) => rest as GeoLayer
-    );
+    const cleanLayers = newLayers.map(({ importWarnings: _w, crsNeedsConfirmation: _c, ...rest }) => rest as GeoLayer);
     set((state) => ({
       ...(needsCrs.length > 0 ? { crsPromptQueue: needsCrs, activeModal: 'crs-select' as ModalType } : {}),
       layers: [...cleanLayers, ...state.layers],
@@ -689,30 +676,48 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setLayerColor: (id, color) => {
     const layer = get().layers.find((l) => l.id === id);
     if (!layer || layer.color === color) return;
-    get().pushHistory(t('useStudioStore.cambiar_color'), layer.name, t('useStudioStore.color_de', { name: layer.name, color: layer.color, color2: color }), false, {
-      propsOfLayer: id,
-      coalesceKey: `color:${id}`,
-    });
+    get().pushHistory(
+      t('useStudioStore.cambiar_color'),
+      layer.name,
+      t('useStudioStore.color_de', { name: layer.name, color: layer.color, color2: color }),
+      false,
+      {
+        propsOfLayer: id,
+        coalesceKey: `color:${id}`,
+      },
+    );
     set((state) => ({ layers: state.layers.map((l) => (l.id === id ? { ...l, color } : l)) }));
   },
 
   setLayerOpacity: (id, opacity) => {
     const layer = get().layers.find((l) => l.id === id);
     if (!layer || layer.opacity === opacity) return;
-    get().pushHistory(t('useStudioStore.cambiar_opacidad'), layer.name, t('useStudioStore.opacidad_de', { name: layer.name, value: Math.round(opacity * 100) }), false, {
-      propsOfLayer: id,
-      coalesceKey: `opacity:${id}`,
-    });
+    get().pushHistory(
+      t('useStudioStore.cambiar_opacidad'),
+      layer.name,
+      t('useStudioStore.opacidad_de', { name: layer.name, value: Math.round(opacity * 100) }),
+      false,
+      {
+        propsOfLayer: id,
+        coalesceKey: `opacity:${id}`,
+      },
+    );
     set((state) => ({ layers: state.layers.map((l) => (l.id === id ? { ...l, opacity } : l)) }));
   },
 
   setLayerStyle: (id, style) => {
     const layer = get().layers.find((l) => l.id === id);
     if (!layer || layer.style === style) return;
-    get().pushHistory(t('useStudioStore.cambiar_simbologia'), layer.name, t('useStudioStore.simbologia_de_modificada', { name: layer.name }), false, {
-      propsOfLayer: id,
-      coalesceKey: `style:${id}`,
-    });
+    get().pushHistory(
+      t('useStudioStore.cambiar_simbologia'),
+      layer.name,
+      t('useStudioStore.simbologia_de_modificada', { name: layer.name }),
+      false,
+      {
+        propsOfLayer: id,
+        coalesceKey: `style:${id}`,
+      },
+    );
     set((state) => ({ layers: state.layers.map((l) => (l.id === id ? { ...l, style } : l)) }));
   },
 
@@ -720,7 +725,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const layer = get().layers.find((l) => l.id === id);
     if (!layer || layer.crs === crs) return;
     if (opts.recordHistory !== false) {
-      get().pushHistory(t('store.definir_crs'), layer.name, t('useStudioStore.solo_la_etiqueta', { crs: layer.crs, crs2: crs }), false, { propsOfLayer: id });
+      get().pushHistory(t('store.definir_crs'), layer.name, t('useStudioStore.solo_la_etiqueta', { crs: layer.crs, crs2: crs }), false, {
+        propsOfLayer: id,
+      });
     }
     set((state) => ({
       layers: state.layers.map((l) => (l.id === id ? { ...l, crs } : l)),
@@ -751,9 +758,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
       const exists = state.selectedFeatureIds.includes(id);
       return {
-        selectedFeatureIds: exists
-          ? state.selectedFeatureIds.filter((x) => x !== id)
-          : [...state.selectedFeatureIds, id],
+        selectedFeatureIds: exists ? state.selectedFeatureIds.filter((x) => x !== id) : [...state.selectedFeatureIds, id],
       };
     }),
 
@@ -763,9 +768,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const layer = get().layers.find((l) => l.id === get().activeLayerId);
     if (!layer) return;
     const current = new Set(get().selectedFeatureIds);
-    const inverted = layer.features
-      .map((f, idx) => getFeatureKey(f, idx))
-      .filter((k) => !current.has(k));
+    const inverted = layer.features.map((f, idx) => getFeatureKey(f, idx)).filter((k) => !current.has(k));
     set({ selectedFeatureIds: inverted });
     get().addToast({
       type: 'info',
@@ -776,8 +779,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   setInspectedFeatureKey: (key) => set({ inspectedFeatureKey: key }),
 
-  setFilterResult: (expression, matchingIds) =>
-    set({ filterExpression: expression, filteredFeatureIds: matchingIds }),
+  setFilterResult: (expression, matchingIds) => set({ filterExpression: expression, filteredFeatureIds: matchingIds }),
 
   updateFeatureProperty: (featureKey, field, value) => {
     const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
@@ -785,7 +787,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       get().addToast({ type: 'warning', title: t('useStudioStore.la_capa_activa_esta_bloqueada') });
       return;
     }
-    get().pushHistory(t('useStudioStore.editar_atributo'), activeLayer.name, t('useStudioStore.campo_actualizado_en', { field, featureKey }));
+    get().pushHistory(
+      t('useStudioStore.editar_atributo'),
+      activeLayer.name,
+      t('useStudioStore.campo_actualizado_en', { field, featureKey }),
+    );
     set((state) => ({
       layers: state.layers.map((l) => {
         if (l.id !== activeLayer.id) return l;
@@ -811,7 +817,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     get().pushHistory(
       t('useStudioStore.duplicar_registros'),
       activeLayer.name,
-      t('store.registros_duplicados_punto', { count: selected.size })
+      t('store.registros_duplicados_punto', { count: selected.size }),
     );
 
     const clones: GeoFeature[] = [];
@@ -834,9 +840,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     });
 
     set((state) => ({
-      layers: state.layers.map((l) =>
-        l.id === activeLayer.id ? { ...l, features: [...l.features, ...clones] } : l
-      ),
+      layers: state.layers.map((l) => (l.id === activeLayer.id ? { ...l, features: [...l.features, ...clones] } : l)),
     }));
     get().addToast({ type: 'success', title: t('store.registros_duplicados', { count: clones.length }) });
   },
@@ -854,7 +858,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       get().pushHistory(
         t('useStudioStore.eliminar_seleccionados'),
         activeLayer.name,
-        t('store.registros_eliminados_punto', { count: selected.size })
+        t('store.registros_eliminados_punto', { count: selected.size }),
       );
       set((state) => ({
         layers: state.layers.map((l) => {
@@ -926,7 +930,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
               features,
               geometryType: geospatialService.inferGeometryCategory(features),
             }
-          : l
+          : l,
       ),
       selectedFeatureIds: [],
     }));
@@ -937,10 +941,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setShowBasemap: (showBasemap) => set({ showBasemap }),
   setCursorCoords: (cursorCoords) => set({ cursorCoords }),
   setMapView: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
-  triggerFitBounds: (mode: 'active' | 'all' = 'all') =>
-    set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1, fitBoundsMode: mode })),
-  triggerZoomDelta: (delta) =>
-    set((s) => ({ zoomStepDelta: { delta, tick: s.zoomStepDelta.tick + 1 } })),
+  triggerFitBounds: (mode: 'active' | 'all' = 'all') => set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1, fitBoundsMode: mode })),
+  triggerZoomDelta: (delta) => set((s) => ({ zoomStepDelta: { delta, tick: s.zoomStepDelta.tick + 1 } })),
 
   setSimplificationConfig: (patch) =>
     set((state) => ({
@@ -1060,8 +1062,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }, 3800);
   },
 
-  removeToast: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  removeToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
 
   updatePreferences: (patch) =>
     set((state) => ({

@@ -122,12 +122,7 @@ class MinHeap {
  * more than `minPoints` vertices remain. End points are always kept.
  * (Stale heap entries are skipped with a per-vertex version counter instead of being deleted.)
  */
-export function visvalingamWhyatt(
-  points: Position[],
-  areaThreshold: number,
-  minPoints: number,
-  f: MetricFrame
-): Position[] {
+export function visvalingamWhyatt(points: Position[], areaThreshold: number, minPoints: number, f: MetricFrame): Position[] {
   const n = points.length;
   if (n <= minPoints || areaThreshold <= 0) return points.slice();
 
@@ -181,12 +176,7 @@ function isClosed(points: Position[]): boolean {
 }
 
 /** Simplify one polyline or ring (closed when first === last). */
-export function simplifyPolyline(
-  points: Position[],
-  tolerance: number,
-  algorithm: SimplificationAlgorithm,
-  f: MetricFrame
-): Position[] {
+export function simplifyPolyline(points: Position[], tolerance: number, algorithm: SimplificationAlgorithm, f: MetricFrame): Position[] {
   if (points.length <= 2) return points;
   const closed = isClosed(points);
   if (algorithm === 'visvalingam-whyatt') {
@@ -215,11 +205,7 @@ function simplifyRingSafe(ring: Position[], cfg: SimplificationConfig, f: Metric
   return ringCollapsed(out, f) && !ringCollapsed(ring, f) ? ring : out;
 }
 
-export function simplifyGeometryIndependent(
-  geometry: GeoGeometry | null,
-  cfg: SimplificationConfig,
-  f: MetricFrame
-): GeoGeometry | null {
+export function simplifyGeometryIndependent(geometry: GeoGeometry | null, cfg: SimplificationConfig, f: MetricFrame): GeoGeometry | null {
   if (!geometry) return null;
   switch (geometry.type) {
     case 'LineString':
@@ -266,11 +252,7 @@ function isArcGeometry(g: GeoGeometry | null): boolean {
  * would collapse (fewer than 2 / 4 distinct vertices) keep their original coordinates.
  * A uniform grid (cell = tolerance) makes it linear in the number of vertices.
  */
-export function snapVertices(
-  features: GeoFeature[],
-  tolerance: number,
-  f: MetricFrame
-): { features: GeoFeature[]; snapped: number } {
+export function snapVertices(features: GeoFeature[], tolerance: number, f: MetricFrame): { features: GeoFeature[]; snapped: number } {
   if (!(tolerance > 0)) return { features, snapped: 0 };
 
   const grid = new Map<string, Position[]>();
@@ -382,11 +364,7 @@ function polygonRings(g: TopoGeometry): number[][] {
   return [];
 }
 
-function simplifyTopological(
-  features: GeoFeature[],
-  cfg: SimplificationConfig,
-  f: MetricFrame
-): GeoFeature[] {
+function simplifyTopological(features: GeoFeature[], cfg: SimplificationConfig, f: MetricFrame): GeoFeature[] {
   const arcable: number[] = [];
   features.forEach((feat, i) => {
     const t = feat.geometry?.type;
@@ -410,7 +388,7 @@ function simplifyTopological(
   for (const g of geoms) forEachRef(g.arcs, (r) => usage[r < 0 ? ~r : r]++);
 
   const simplifiedArcs: Position[][] = topo.arcs.map((arc, i) =>
-    cfg.preserveBorders && usage[i] === 1 ? arc : simplifyPolyline(arc, cfg.tolerance, cfg.algorithm, f)
+    cfg.preserveBorders && usage[i] === 1 ? arc : simplifyPolyline(arc, cfg.tolerance, cfg.algorithm, f),
   );
 
   const decode = (refs: number[], arcs: Position[][]): Position[] => {
@@ -470,7 +448,7 @@ function simplifyTopological(
 export function simplifyFeaturesDetailed(
   features: GeoFeature[],
   cfg: SimplificationConfig,
-  f: MetricFrame
+  f: MetricFrame,
 ): { features: GeoFeature[]; snapped: number } {
   if (cfg.preserveTopology || cfg.preserveBorders) {
     try {

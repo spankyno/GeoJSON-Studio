@@ -2,15 +2,32 @@ import Papa from 'papaparse';
 import { feature as topoFeature } from 'topojson-client';
 import { newLayerId } from '../core/ids';
 import { LAYER_PALETTE } from '../data/demoGeoJSON';
-import { detectCrs, normalizeCrs } from '../core/projections/crs';
+import { detectCrs } from '../core/projections/crs';
 import { WGS84 } from '../core/export/formatRules';
 import { generateExportContent, toWkt } from '../core/export/generate';
 import { featuresFromXml, type XmlParser } from '../core/import/kmlGpx';
-import { ExportOptions, GeoFeature, GeoLayer } from '../types/gis';
+import { GeoFeature, GeoLayer } from '../types/gis';
 import { geospatialService } from './geospatialService';
 import { t } from '../i18n';
 
+/**
+ * Largest single file the importers will read. `File.text()` plus the parser need several times the file's size in memory:
+ * past this point the tab dies (or the browser kills it) instead of showing an error, and nothing the user did is lost
+ * only if they had saved. Better to refuse with a message.
+ */
+export const MAX_IMPORT_BYTES = 200 * 1024 * 1024;
 
+export function assertImportSize(file: Pick<File, 'name' | 'size'>): void {
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new Error(
+      t('file.archivo_demasiado_grande', {
+        name: file.name,
+        size: Math.round(file.size / (1024 * 1024)),
+        max: Math.round(MAX_IMPORT_BYTES / (1024 * 1024)),
+      }),
+    );
+  }
+}
 
 /**
  * TopoJSON -> GeoJSON features using topojson-client, which correctly handles
@@ -26,8 +43,7 @@ export function featuresFromTopoJSON(topology: Record<string, unknown>): GeoFeat
     if (!obj) continue;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const converted = topoFeature(topology as any, obj as any) as any;
-    const list: GeoFeature[] =
-      converted.type === 'FeatureCollection' ? converted.features : [converted];
+    const list: GeoFeature[] = converted.type === 'FeatureCollection' ? converted.features : [converted];
     list.forEach((f, i) => {
       // With several objects the ids may repeat between them: namespace them.
       const rawId = f.id ?? f.properties?.id;
@@ -46,7 +62,6 @@ export function featuresFromTopoJSON(topology: Record<string, unknown>): GeoFeat
 // ---------------------------------------------------------------------------
 // WKT
 // ---------------------------------------------------------------------------
-
 
 type WktTree = number[] | WktTree[];
 
@@ -110,7 +125,10 @@ function splitTopLevel(body: string): string[] {
  */
 export function parseWkt(wkt: string): GeoFeature['geometry'] {
   try {
-    const s = wkt.trim().replace(/^SRID=\d+;/i, '').replace(/\s+/g, ' ');
+    const s = wkt
+      .trim()
+      .replace(/^SRID=\d+;/i, '')
+      .replace(/\s+/g, ' ');
     const m = s.match(/^([A-Za-z]+)\s*(ZM|Z|M)?\s*(EMPTY|\(.*\))$/);
     if (!m) return null;
     const type = m[1].toUpperCase();
@@ -141,9 +159,7 @@ export function parseWkt(wkt: string): GeoFeature['geometry'] {
         // Both `MULTIPOINT (1 2, 3 4)` and `MULTIPOINT ((1 2), (3 4))` are valid WKT
         return {
           type: 'MultiPoint',
-          coordinates: (tree as WktTree[]).map((p) =>
-            Array.isArray(p[0]) ? (p as number[][])[0] : p
-          ) as never,
+          coordinates: (tree as WktTree[]).map((p) => (Array.isArray(p[0]) ? (p as number[][])[0] : p)) as never,
         };
       case 'MULTILINESTRING':
         return { type: 'MultiLineString', coordinates: t };
@@ -167,12 +183,8 @@ function normalizeHeader(h: string): string {
     .replace(/[^\w]/g, '');
 }
 
-const LON_ALIASES = new Set([
-  'lon', 'lng', 'long', 'longitude', 'longitud', 'x', 'lon_x', 'coord_x', 'coords_x', 'easting', 'este',
-]);
-const LAT_ALIASES = new Set([
-  'lat', 'latitude', 'latitud', 'y', 'lat_y', 'coord_y', 'coords_y', 'northing', 'norte',
-]);
+const LON_ALIASES = new Set(['lon', 'lng', 'long', 'longitude', 'longitud', 'x', 'lon_x', 'coord_x', 'coords_x', 'easting', 'este']);
+const LAT_ALIASES = new Set(['lat', 'latitude', 'latitud', 'y', 'lat_y', 'coord_y', 'coords_y', 'northing', 'norte']);
 const WKT_ALIASES = new Set(['wkt', 'geom', 'geometry', 'the_geom', 'shape', 'wkb', 'geo']);
 
 export { toWkt };
@@ -188,6 +200,7 @@ export const fileService = {
 
     for (let i = 0; i < fileArr.length; i++) {
       const file = fileArr[i];
+      assertImportSize(file);
       let text = await file.text();
       // Strip BOM; papaparse handles quoted fields (including embedded newlines and delimiters)
       text = text.replace(/^\uFEFF/, '');
@@ -220,7 +233,11 @@ export const fileService = {
 
       if (lonIdx < 0 && latIdx < 0 && wktIdx < 0) {
         throw new Error(
-          t('file.csv_no_se_detectaron_columnas', { name: file.name, headers: headers.join(', '), value: delimiter === '\t' ? 'TAB' : delimiter })
+          t('file.csv_no_se_detectaron_columnas', {
+            name: file.name,
+            headers: headers.join(', '),
+            value: delimiter === '\t' ? 'TAB' : delimiter,
+          }),
         );
       }
 
@@ -236,7 +253,8 @@ export const fileService = {
         headers.forEach((h, hi) => {
           const raw = cols[hi] ?? '';
           if (raw === '') props[h] = null;
-          else if (/^[+-]?0\d+$/.test(raw)) props[h] = raw; // leading zeros: keep as text
+          else if (/^[+-]?0\d+$/.test(raw))
+            props[h] = raw; // leading zeros: keep as text
           else if (/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(raw)) props[h] = Number(raw);
           else if (raw.toLowerCase() === 'true') props[h] = true;
           else if (raw.toLowerCase() === 'false') props[h] = false;
@@ -314,6 +332,7 @@ export const fileService = {
     const fileArr = Array.from(files);
     for (let i = 0; i < fileArr.length; i++) {
       const file = fileArr[i];
+      assertImportSize(file);
       const kind = /\.gpx$/i.test(file.name) || file.type === 'application/gpx+xml' ? 'gpx' : 'kml';
       const { features, warnings } = await featuresFromXml(await file.text(), kind, file.name, xmlParser);
       if (features.length === 0) throw new Error(t('file.el_archivo_no_contiene_ningun', { name: file.name }));
@@ -341,6 +360,7 @@ export const fileService = {
 
     for (let i = 0; i < fileArr.length; i++) {
       const file = fileArr[i];
+      assertImportSize(file);
       const text = await file.text();
       let parsed: unknown;
       try {
@@ -350,7 +370,7 @@ export const fileService = {
       }
 
       const data = parsed as Record<string, unknown>;
-      let features: GeoFeature[] = [];
+      let features: GeoFeature[];
 
       if (data?.type === 'Topology' && data.arcs) {
         features = featuresFromTopoJSON(data);
@@ -380,15 +400,12 @@ export const fileService = {
               };
         });
       } else {
-        throw new Error(
-          t('file.el_archivo_no_contiene_geojson', { name: file.name })
-        );
+        throw new Error(t('file.el_archivo_no_contiene_geojson', { name: file.name }));
       }
 
       const normalizedFeatures: GeoFeature[] = features.map((f, idx) => {
         const rawId = f.id ?? f.properties?.id;
-        const safeId =
-          typeof rawId === 'string' || typeof rawId === 'number' ? rawId : idx + 1;
+        const safeId = typeof rawId === 'string' || typeof rawId === 'number' ? rawId : idx + 1;
         return {
           ...f,
           id: safeId,
@@ -419,7 +436,6 @@ export const fileService = {
 
     return imported;
   },
-
 
   triggerDownload(content: string, filename: string, mimeType: string) {
     this.triggerDownloadBlob(new Blob([content], { type: mimeType }), filename);

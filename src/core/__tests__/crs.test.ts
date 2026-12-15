@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  lonLatToWebMercator,
-  transformPosition,
-  webMercatorToLonLat,
-} from '../projections/crs';
+import { lonLatToWebMercator, transformPosition, webMercatorToLonLat } from '../projections/crs';
 
 describe('Web Mercator', () => {
   it('round-trips Madrid approx', () => {
@@ -37,15 +33,7 @@ describe('transformPosition', () => {
   });
 });
 
-import {
-  CRS_REGISTRY,
-  detectCrs,
-  fromWgs84,
-  isGeographicCrs,
-  isSupportedCrs,
-  normalizeCrs,
-  toWgs84,
-} from '../projections/crs';
+import { CRS_REGISTRY, detectCrs, fromWgs84, isGeographicCrs, isSupportedCrs, normalizeCrs, toWgs84 } from '../projections/crs';
 import { areaToM2, distanceM, getMetricFrame } from '../projections/frame';
 
 describe('CRS registry', () => {
@@ -57,7 +45,10 @@ describe('CRS registry', () => {
 
   it('round-trips every CRS in the registry within 1 cm', () => {
     // Points valid for all of them (Canary Islands are inside UTM 28 and Europe-LAEA is fine there too)
-    const pts: Array<[number, number]> = [[-15.4, 28.1], [-3.7038, 40.4168]];
+    const pts: Array<[number, number]> = [
+      [-15.4, 28.1],
+      [-3.7038, 40.4168],
+    ];
     for (const def of CRS_REGISTRY) {
       for (const [lon, lat] of pts) {
         // UTM zones are only accurate near their zone: use a point inside each zone

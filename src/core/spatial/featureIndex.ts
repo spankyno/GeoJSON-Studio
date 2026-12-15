@@ -82,7 +82,10 @@ export class FeatureSpatialIndex {
     });
     this.extent = null;
     if (this.all.length > 0) {
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      let minX = Infinity,
+        minY = Infinity,
+        maxX = -Infinity,
+        maxY = -Infinity;
       for (const it of this.all) {
         if (it.minX < minX) minX = it.minX;
         if (it.minY < minY) minY = it.minY;

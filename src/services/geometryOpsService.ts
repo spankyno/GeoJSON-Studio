@@ -45,11 +45,7 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export async function bufferFeatures(
-  features: GeoFeature[],
-  layerCrs: string,
-  options: BufferOptions
-): Promise<BufferResult> {
+export async function bufferFeatures(features: GeoFeature[], layerCrs: string, options: BufferOptions): Promise<BufferResult> {
   const { distanceM, dissolve } = options;
   if (!Number.isFinite(distanceM) || distanceM <= 0 || distanceM > MAX_BUFFER_M) {
     throw new Error(t('geometryOps.la_distancia_del_buffer_debe', { MAX_BUFFER_M: formatInteger(MAX_BUFFER_M) }));
@@ -97,9 +93,7 @@ export async function bufferFeatures(
   options.onProgress?.(dissolve ? 0.7 : 1);
   if (!dissolve || out.length === 0) return { features: out, skipped, failed };
 
-  const parts = out
-    .map((f) => polygonalParts(f.geometry))
-    .filter((p): p is MultiPolygonCoords => p !== null);
+  const parts = out.map((f) => polygonalParts(f.geometry)).filter((p): p is MultiPolygonCoords => p !== null);
   const merged = unionMany(parts, (fr) => options.onProgress?.(0.7 + 0.3 * fr));
   const geometry = partsToGeometry(merged, true);
   if (!geometry) return { features: [], skipped, failed: failed + out.length };
@@ -132,11 +126,7 @@ export interface DissolveResult {
  * attribute (missing values form their own group); without it, a single feature with everything.
  * Output attributes: the grouping field (if any) and `_count`, the number of merged features.
  */
-export function dissolveFeatures(
-  features: GeoFeature[],
-  field: string | null,
-  onProgress?: (fraction: number) => void
-): DissolveResult {
+export function dissolveFeatures(features: GeoFeature[], field: string | null, onProgress?: (fraction: number) => void): DissolveResult {
   const groups = new Map<string, { value: PropertyValue; parts: MultiPolygonCoords[]; count: number }>();
   let skippedNonPolygon = 0;
   let merged = 0;
@@ -151,7 +141,7 @@ export function dissolveFeatures(
     const key = field ? (raw === null || raw === undefined ? '\u0000null' : `${typeof raw}:${String(raw)}`) : 'all';
     let g = groups.get(key);
     if (!g) {
-      g = { value: field ? (raw as PropertyValue) ?? null : null, parts: [], count: 0 };
+      g = { value: field ? ((raw as PropertyValue) ?? null) : null, parts: [], count: 0 };
       groups.set(key, g);
     }
     g.parts.push(parts);
@@ -167,7 +157,7 @@ export function dissolveFeatures(
     try {
       const geometry = partsToGeometry(
         unionMany(g.parts, (fr) => onProgress?.((doneWeight + g.count * fr) / Math.max(1, merged))),
-        true
+        true,
       );
       if (!geometry) {
         failedGroups++;

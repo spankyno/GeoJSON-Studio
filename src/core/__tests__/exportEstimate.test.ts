@@ -19,7 +19,18 @@ const make = (n: number): GeoFeature[] =>
       type: 'Feature' as const,
       id: i,
       properties: { name: `parcela ${i}`, v: i, tipo: i % 3 === 0 ? 'a' : 'bb' },
-      geometry: { type: 'Polygon' as const, coordinates: [[[cx, cy], [cx + 0.0004, cy], [cx + 0.0004, cy + 0.0004], [cx, cy + 0.0004], [cx, cy]]] },
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [cx, cy],
+            [cx + 0.0004, cy],
+            [cx + 0.0004, cy + 0.0004],
+            [cx, cy + 0.0004],
+            [cx, cy],
+          ],
+        ],
+      },
     };
   });
 
@@ -84,10 +95,14 @@ describe('export size estimate', () => {
     let generatedFeatures = 0;
     const gen = generator('geojson');
     const t0 = performance.now();
-    const est = estimateExportBytes(f.length, (k) => evenlySpaced(f, k), (fs) => {
-      generatedFeatures += fs.length;
-      return gen(fs);
-    });
+    const est = estimateExportBytes(
+      f.length,
+      (k) => evenlySpaced(f, k),
+      (fs) => {
+        generatedFeatures += fs.length;
+        return gen(fs);
+      },
+    );
     expect(generatedFeatures).toBe(SAMPLE_SIZE);
     expect(performance.now() - t0).toBeLessThan(250);
     expect(est.bytes).toBeGreaterThan(10_000_000);

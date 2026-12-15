@@ -78,21 +78,11 @@ export const MAX_HISTORY_FEATURE_SLOTS = 2_000_000;
 /** Same change on the same layer within this time (ms) is one undo step. */
 export const COALESCE_WINDOW_MS = 1000;
 
-export function makeFullSnapshot(
-  layers: GeoLayer[],
-  activeLayerId: string | null,
-  label: string,
-  at = Date.now()
-): HistorySnapshot {
+export function makeFullSnapshot(layers: GeoLayer[], activeLayerId: string | null, label: string, at = Date.now()): HistorySnapshot {
   return { kind: 'full', label, activeLayerId, layers, at };
 }
 
-export function makeLayerFeaturesSnapshot(
-  layer: GeoLayer,
-  activeLayerId: string | null,
-  label: string,
-  at = Date.now()
-): HistorySnapshot {
+export function makeLayerFeaturesSnapshot(layer: GeoLayer, activeLayerId: string | null, label: string, at = Date.now()): HistorySnapshot {
   return {
     kind: 'layer-features',
     label,
@@ -110,7 +100,7 @@ export function makeLayerPropsSnapshot(
   activeLayerId: string | null,
   label: string,
   coalesceKey?: string,
-  at = Date.now()
+  at = Date.now(),
 ): HistorySnapshot {
   return {
     kind: 'layer-props',
@@ -137,7 +127,7 @@ export function applySnapshot(layers: GeoLayer[], snap: HistorySnapshot): GeoLay
               geometryType: snap.geometryType ?? l.geometryType,
               crs: snap.crs ?? l.crs,
             }
-          : l
+          : l,
       );
     case 'layer-props':
       return layers.map((l) => (l.id === snap.layerId ? { ...l, ...snap.props } : l));
@@ -152,7 +142,7 @@ export function snapshotOfCurrent(
   snap: HistorySnapshot,
   layers: GeoLayer[],
   activeLayerId: string | null,
-  at = Date.now()
+  at = Date.now(),
 ): HistorySnapshot {
   if (snap.kind !== 'full') {
     const layer = layers.find((l) => l.id === snap.layerId);
@@ -181,7 +171,7 @@ export function retainedSlots(snap: HistorySnapshot): number {
 export function trimHistory(
   entries: HistorySnapshot[],
   maxEntries = MAX_HISTORY_ENTRIES,
-  maxSlots = MAX_HISTORY_FEATURE_SLOTS
+  maxSlots = MAX_HISTORY_FEATURE_SLOTS,
 ): HistorySnapshot[] {
   let out = entries.length > maxEntries ? entries.slice(entries.length - maxEntries) : entries;
   let slots = out.reduce((n, e) => n + retainedSlots(e), 0);

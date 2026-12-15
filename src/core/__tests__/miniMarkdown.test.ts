@@ -3,9 +3,7 @@ import { parseInline, parseMarkdown, safeHref, type Block, type Inline } from '.
 import policy from '../../content/privacidad.md?raw';
 
 const plain = (nodes: Inline[]): string =>
-  nodes
-    .map((n) => (n.type === 'text' || n.type === 'code' ? n.text : n.type === 'br' ? '\n' : plain(n.children)))
-    .join('');
+  nodes.map((n) => (n.type === 'text' || n.type === 'code' ? n.text : n.type === 'br' ? '\n' : plain(n.children))).join('');
 const links = (nodes: Inline[]): string[] =>
   nodes.flatMap((n) => (n.type === 'link' ? [n.href] : n.type === 'bold' ? links(n.children) : []));
 
@@ -80,9 +78,7 @@ describe('parseMarkdown', () => {
 
 describe('the real privacy policy (src/content/privacidad.md)', () => {
   const blocks = parseMarkdown(policy);
-  const text = blocks
-    .map((b) => (b.type === 'list' ? b.items.map(plain).join('\n') : plain(b.children)))
-    .join('\n');
+  const text = blocks.map((b) => (b.type === 'list' ? b.items.map(plain).join('\n') : plain(b.children))).join('\n');
 
   it('has the 11 numbered sections as headings, in order', () => {
     const heads = blocks.filter((b): b is Extract<Block, { type: 'heading' }> => b.type === 'heading').map((b) => plain(b.children));

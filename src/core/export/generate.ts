@@ -2,6 +2,7 @@
  * Builds the text of every export format. Kept out of `fileService` so the export worker (2.8) only
  * bundles what exporting needs, not the importers (papaparse, topojson-client, demo data).
  */
+import { csvCell } from './csv';
 import { topology as buildTopology } from 'topojson-server';
 import { getCrsDefinition, normalizeCrs, transformCoords as crsTransformCoords } from '../projections/crs';
 import { geospatialService } from '../../services/geospatialService';
@@ -39,17 +40,11 @@ export function toWkt(geometry: GeoFeature['geometry']): string {
     case 'Polygon':
       return isEmpty ? 'POLYGON EMPTY' : `POLYGON ${poly(c as number[][][])}`;
     case 'MultiPoint':
-      return isEmpty
-        ? 'MULTIPOINT EMPTY'
-        : `MULTIPOINT (${(c as number[][]).map((p) => `(${pos(p)})`).join(', ')})`;
+      return isEmpty ? 'MULTIPOINT EMPTY' : `MULTIPOINT (${(c as number[][]).map((p) => `(${pos(p)})`).join(', ')})`;
     case 'MultiLineString':
-      return isEmpty
-        ? 'MULTILINESTRING EMPTY'
-        : `MULTILINESTRING (${(c as number[][][]).map(line).join(', ')})`;
+      return isEmpty ? 'MULTILINESTRING EMPTY' : `MULTILINESTRING (${(c as number[][][]).map(line).join(', ')})`;
     case 'MultiPolygon':
-      return isEmpty
-        ? 'MULTIPOLYGON EMPTY'
-        : `MULTIPOLYGON (${(c as number[][][][]).map(poly).join(', ')})`;
+      return isEmpty ? 'MULTIPOLYGON EMPTY' : `MULTIPOLYGON (${(c as number[][][][]).map(poly).join(', ')})`;
     case 'GeometryCollection': {
       const parts = (geometry.geometries ?? []).map((g) => toWkt(g)).filter(Boolean);
       return parts.length ? `GEOMETRYCOLLECTION (${parts.join(', ')})` : 'GEOMETRYCOLLECTION EMPTY';
@@ -69,7 +64,7 @@ export function toWkt(geometry: GeoFeature['geometry']): string {
 export function generateExportContent(
   features: GeoFeature[],
   options: ExportOptions,
-  onProgress?: (fraction: number) => void
+  onProgress?: (fraction: number) => void,
 ): { content: string; mimeType: string; ext: string; warnings: string[] } {
   const warnings: string[] = [];
   // The coordinates are expressed in the layer's own CRS, not necessarily WGS84.
@@ -126,7 +121,7 @@ export function generateExportContent(
         parts.push(
           pretty
             ? '    ' + JSON.stringify(filteredPropsFeatures[i], null, 2).replace(/\n/g, '\n    ')
-            : JSON.stringify(filteredPropsFeatures[i])
+            : JSON.stringify(filteredPropsFeatures[i]),
         );
         if (i % 1000 === 0) serialise(i / total);
       }
@@ -171,14 +166,8 @@ export function generateExportContent(
       };
     }
     case 'csv': {
-      const cols = Array.from(
-        new Set(filteredPropsFeatures.flatMap((f) => Object.keys(f.properties ?? {})))
-      );
-      const escape = (v: unknown): string => {
-        if (v === null || v === undefined) return '';
-        const s = String(v).replace(/"/g, '""');
-        return /[",\n\r]/.test(s) ? `"${s}"` : s;
-      };
+      const cols = Array.from(new Set(filteredPropsFeatures.flatMap((f) => Object.keys(f.properties ?? {}))));
+      const escape = csvCell;
       const header = [...cols, 'geometry_type', 'wkt'].map(escape).join(',');
       const lines = filteredPropsFeatures.map((f) => {
         const vals = cols.map((c) => escape(f.properties?.[c]));
@@ -194,8 +183,7 @@ export function generateExportContent(
       };
     }
     case 'svg': {
-      const bbox =
-        geospatialService.computeBoundingBox(filteredPropsFeatures as unknown as GeoFeature[]) ?? [-3.8, 40.35, -3.6, 40.5];
+      const bbox = geospatialService.computeBoundingBox(filteredPropsFeatures as unknown as GeoFeature[]) ?? [-3.8, 40.35, -3.6, 40.5];
       const [minX, minY, maxX, maxY] = bbox;
       const w = 800;
       const h = 600;
@@ -210,15 +198,16 @@ export function generateExportContent(
         .map((f) => {
           if (!f.geometry) return '';
           if (f.geometry.type === 'Point') {
-            const [px, py] = project(
-              (f.geometry.coordinates as number[])[0],
-              (f.geometry.coordinates as number[])[1]
-            );
+            const [px, py] = project((f.geometry.coordinates as number[])[0], (f.geometry.coordinates as number[])[1]);
             return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4" fill="#0ea5e9" />`;
           }
           if (f.geometry.type === 'LineString') {
             const pts = (f.geometry.coordinates as number[][])
-              .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(','))
+              .map(([x, y]) =>
+                project(x, y)
+                  .map((v) => v.toFixed(1))
+                  .join(','),
+              )
               .join(' ');
             return `<polyline points="${pts}" fill="none" stroke="#14b8a6" stroke-width="2" />`;
           }
@@ -229,9 +218,13 @@ export function generateExportContent(
                 (ring) =>
                   'M ' +
                   ring
-                    .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(' '))
+                    .map(([x, y]) =>
+                      project(x, y)
+                        .map((v) => v.toFixed(1))
+                        .join(' '),
+                    )
                     .join(' L ') +
-                  ' Z'
+                  ' Z',
               )
               .join(' ');
             return `<path d="${d}" fill="#0ea5e9" fill-opacity="0.35" stroke="#0ea5e9" stroke-width="1.5" />`;
@@ -240,7 +233,11 @@ export function generateExportContent(
             return (f.geometry.coordinates as number[][][])
               .map((line) => {
                 const pts = line
-                  .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(','))
+                  .map(([x, y]) =>
+                    project(x, y)
+                      .map((v) => v.toFixed(1))
+                      .join(','),
+                  )
                   .join(' ');
                 return `<polyline points="${pts}" fill="none" stroke="#14b8a6" stroke-width="2" />`;
               })
@@ -254,9 +251,13 @@ export function generateExportContent(
                     (ring) =>
                       'M ' +
                       ring
-                        .map(([x, y]) => project(x, y).map((v) => v.toFixed(1)).join(' '))
+                        .map(([x, y]) =>
+                          project(x, y)
+                            .map((v) => v.toFixed(1))
+                            .join(' '),
+                        )
                         .join(' L ') +
-                      ' Z'
+                      ' Z',
                   )
                   .join(' ');
                 return `<path d="${d}" fill="#0ea5e9" fill-opacity="0.35" stroke="#0ea5e9" stroke-width="1.5" />`;
@@ -286,7 +287,5 @@ export function generateExportContent(
     case 'jpg':
       // Rendered from the map canvas (see services/mapCapture.ts), never from data
       throw new Error(t('generate.los_formatos_de_imagen_se'));
-
-
   }
 }

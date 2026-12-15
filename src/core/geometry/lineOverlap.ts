@@ -37,14 +37,7 @@ interface Seg {
 }
 
 /** Interval [lo, hi] of t where  minV <= c0 + c1*t <= maxV, clipped to [lo, hi]; null if empty. */
-function clipLinear(
-  lo: number,
-  hi: number,
-  c0: number,
-  c1: number,
-  minV: number,
-  maxV: number
-): [number, number] | null {
+function clipLinear(lo: number, hi: number, c0: number, c1: number, minV: number, maxV: number): [number, number] | null {
   if (Math.abs(c1) < 1e-15) return c0 >= minV && c0 <= maxV ? [lo, hi] : null;
   let t0 = (minV - c0) / c1;
   let t1 = (maxV - c0) / c1;
@@ -75,9 +68,15 @@ function clipCircle(ax: number, ay: number, vx: number, vy: number, cx: number, 
  * `tol` of segment B. Exported for tests.
  */
 export function segmentWithinToleranceLength(
-  ax0: number, ay0: number, ax1: number, ay1: number,
-  bx0: number, by0: number, bx1: number, by1: number,
-  tol: number
+  ax0: number,
+  ay0: number,
+  ax1: number,
+  ay1: number,
+  bx0: number,
+  by0: number,
+  bx1: number,
+  by1: number,
+  tol: number,
 ): number {
   const vx = ax1 - ax0;
   const vy = ay1 - ay0;
@@ -214,7 +213,5 @@ export function findOverlappingLinePairs(features: GeoFeature[], tolM: number, f
       }
     }
   }
-  return [...totals.values()]
-    .filter((p) => p.lengthM >= minPairTotal)
-    .sort((p, q) => p.a - q.a || p.b - q.b);
+  return [...totals.values()].filter((p) => p.lengthM >= minPairTotal).sort((p, q) => p.a - q.a || p.b - q.b);
 }

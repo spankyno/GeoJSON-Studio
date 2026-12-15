@@ -56,13 +56,13 @@ export interface SizeEstimate {
 export function estimateExportBytes(
   count: number,
   sample: (k: number) => GeoFeature[],
-  generate: (features: GeoFeature[]) => string
+  generate: (features: GeoFeature[]) => string,
 ): SizeEstimate {
   if (count <= EXACT_ESTIMATE_MAX) {
     return { bytes: utf8Bytes(generate(sample(count))), exact: true };
   }
   const part = sample(SAMPLE_SIZE);
-  let base = 0;
+  let base: number;
   try {
     base = utf8Bytes(generate([])); // header and footer of the file
   } catch {

@@ -5,7 +5,17 @@ describe('polygon clipper is loaded on demand', () => {
   it('a union before loadClipper() fails with a clear message instead of an obscure error', async () => {
     vi.resetModules();
     const ops = await import('../geometry/polygonOps');
-    const sq: number[][][][] = [[[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]];
+    const sq: number[][][][] = [
+      [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+          [0, 0],
+        ],
+      ],
+    ];
     expect(() => ops.unionPair(sq, sq)).toThrow(/loadClipper/);
     const { loadClipper, clipperLoaded } = await import('../geometry/clipper');
     expect(clipperLoaded()).toBe(false);
@@ -50,10 +60,7 @@ describe('prefetchOnIdle', () => {
 
   it('a failing loader does not stop the others', async () => {
     const ran: string[] = [];
-    prefetchOnIdle(
-      [() => Promise.reject(new Error('offline')), async () => void ran.push('ok')],
-      0
-    );
+    prefetchOnIdle([() => Promise.reject(new Error('offline')), async () => void ran.push('ok')], 0);
     await vi.advanceTimersByTimeAsync(5000);
     expect(ran).toEqual(['ok']);
   });

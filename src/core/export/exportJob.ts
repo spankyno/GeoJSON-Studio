@@ -29,7 +29,10 @@ const encoder = new TextEncoder();
 
 /** `scope: 'all'` merges layers of different CRS: every one is converted to WGS84 first. */
 export function mergeGroups(groups: ExportGroup[], onProgress?: (fraction: number) => void): GeoFeature[] {
-  const total = Math.max(1, groups.reduce((n, g) => n + g.features.length, 0));
+  const total = Math.max(
+    1,
+    groups.reduce((n, g) => n + g.features.length, 0),
+  );
   let done = 0;
   const out: GeoFeature[] = [];
   for (const g of groups) {
@@ -49,15 +52,23 @@ export function buildExportFile(groups: ExportGroup[], options: ExportOptions, o
   const merge = options.scope === 'all';
   // merging takes the first 10 % of the job when it is needed
   const mergeShare = merge && groups.some((g) => normalizeCrs(g.crs) !== 'EPSG:4326') ? 0.1 : 0;
-  const features = merge ? mergeGroups(groups, mergeShare ? (p) => onProgress?.(p * mergeShare) : undefined) : groups.flatMap((g) => g.features);
+  const features = merge
+    ? mergeGroups(groups, mergeShare ? (p) => onProgress?.(p * mergeShare) : undefined)
+    : groups.flatMap((g) => g.features);
   const sourceCrs = merge ? 'EPSG:4326' : normalizeCrs(groups[0]?.crs ?? 'EPSG:4326');
   const res = generateExportContent(
     features,
     { ...options, sourceCrs },
-    onProgress ? (p) => onProgress(mergeShare + p * (0.97 - mergeShare)) : undefined
+    onProgress ? (p) => onProgress(mergeShare + p * (0.97 - mergeShare)) : undefined,
   );
   const bytes = encoder.encode(res.content);
   onProgress?.(1);
   // `.buffer` of a fresh Uint8Array is exactly its bytes
-  return { buffer: bytes.buffer as ArrayBuffer, mimeType: res.mimeType, ext: res.ext, warnings: res.warnings, featureCount: features.length };
+  return {
+    buffer: bytes.buffer as ArrayBuffer,
+    mimeType: res.mimeType,
+    ext: res.ext,
+    warnings: res.warnings,
+    featureCount: features.length,
+  };
 }

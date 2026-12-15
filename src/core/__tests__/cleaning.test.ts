@@ -22,7 +22,13 @@ const feat = (id: string | number, geometry: GeoFeature['geometry'], properties:
   properties,
   geometry,
 });
-const rect = (x: number, y: number, w: number, h: number): Position[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
+const rect = (x: number, y: number, w: number, h: number): Position[] => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+  [x, y],
+];
 const polyF = (id: string, x: number, y: number, w: number, h: number, props: GeoFeature['properties'] = {}) =>
   feat(id, { type: 'Polygon', coordinates: [rect(x, y, w, h)] }, props);
 const line = (id: string, coords: Position[]) => feat(id, { type: 'LineString', coordinates: coords });
@@ -98,8 +104,14 @@ describe('remove-duplicates', () => {
     const f = [
       feat('p1', { type: 'Point', coordinates: [X, Y] }),
       feat('p2', { type: 'Point', coordinates: [X, Y] }),
-      line('l1', [[X, Y], [X + 5, Y]]),
-      line('l2', [[X, Y], [X + 5, Y]]),
+      line('l1', [
+        [X, Y],
+        [X + 5, Y],
+      ]),
+      line('l2', [
+        [X, Y],
+        [X + 5, Y],
+      ]),
     ];
     expect(preview(f, 'remove-duplicates').affectedFeatureIds).toEqual(['p2', 'l2']);
   });
@@ -116,14 +128,28 @@ describe('remove-duplicates', () => {
 
 describe('detect-overlapping-lines', () => {
   it('flags a line that doubles back over itself', () => {
-    const f = [line('back', [[X, Y], [X + 100, Y], [X + 50, Y]])];
+    const f = [
+      line('back', [
+        [X, Y],
+        [X + 100, Y],
+        [X + 50, Y],
+      ]),
+    ];
     expect(preview(f, 'detect-overlapping-lines').affectedFeatureIds).toEqual(['back']);
   });
 
   it('does not flag lines that merely continue straight or turn', () => {
     const f = [
-      line('straight', [[X, Y], [X + 50, Y], [X + 100, Y]]),
-      line('turn', [[X, Y + 1000], [X + 50, Y + 1000], [X + 50, Y + 1050]]), // elsewhere: no shared stretch
+      line('straight', [
+        [X, Y],
+        [X + 50, Y],
+        [X + 100, Y],
+      ]),
+      line('turn', [
+        [X, Y + 1000],
+        [X + 50, Y + 1000],
+        [X + 50, Y + 1050],
+      ]), // elsewhere: no shared stretch
     ];
     expect(preview(f, 'detect-overlapping-lines').affectedFeatureIds).toEqual([]);
   });
@@ -134,25 +160,53 @@ describe('detect-overlapping-lines', () => {
     const lon = -3.7;
     const lat = 40;
     const dy = 1 / 111_000; // 1 m in latitude
-    const near = line('1m', [[lon, lat], [lon + 100 / mPerDeg, lat], [lon + 50 / mPerDeg, lat + dy]]);
-    const tiny = line('1cm', [[lon, lat], [lon + 100 / mPerDeg, lat], [lon + 50 / mPerDeg, lat + dy / 100]]);
+    const near = line('1m', [
+      [lon, lat],
+      [lon + 100 / mPerDeg, lat],
+      [lon + 50 / mPerDeg, lat + dy],
+    ]);
+    const tiny = line('1cm', [
+      [lon, lat],
+      [lon + 100 / mPerDeg, lat],
+      [lon + 50 / mPerDeg, lat + dy / 100],
+    ]);
     expect(preview([near], 'detect-overlapping-lines', params(), 'EPSG:4326').affectedFeatureIds).toEqual([]);
     expect(preview([tiny], 'detect-overlapping-lines', params(), 'EPSG:4326').affectedFeatureIds).toEqual(['1cm']);
   });
 
   it('is diagnostic only: apply leaves the geometry untouched', () => {
-    const f = [line('back', [[X, Y], [X + 100, Y], [X + 50, Y]])];
+    const f = [
+      line('back', [
+        [X, Y],
+        [X + 100, Y],
+        [X + 50, Y],
+      ]),
+    ];
     expect(apply(f, 'detect-overlapping-lines')).toEqual(f);
   });
 
   it('ignores polygons and points', () => {
-    expect(preview([polyF('p', X, Y, 10, 10), feat('pt', { type: 'Point', coordinates: [X, Y] })], 'detect-overlapping-lines').affectedFeatureIds).toEqual([]);
+    expect(
+      preview([polyF('p', X, Y, 10, 10), feat('pt', { type: 'Point', coordinates: [X, Y] })], 'detect-overlapping-lines')
+        .affectedFeatureIds,
+    ).toEqual([]);
   });
 });
 
 describe('detect-invalid / repair-polygons', () => {
-  const open: Position[] = [[X, Y], [X + 10, Y], [X + 10, Y + 10], [X, Y + 10]]; // not closed
-  const hole: Position[] = [[X + 2, Y + 2], [X + 2, Y + 8], [X + 8, Y + 8], [X + 8, Y + 2], [X + 2, Y + 2]];
+  const open: Position[] = [
+    [X, Y],
+    [X + 10, Y],
+    [X + 10, Y + 10],
+    [X, Y + 10],
+  ]; // not closed
+  const hole: Position[] = [
+    [X + 2, Y + 2],
+    [X + 2, Y + 8],
+    [X + 8, Y + 8],
+    [X + 8, Y + 2],
+    [X + 2, Y + 2],
+  ];
 
   it('a valid polygon (with a hole) is not flagged', () => {
     const f = [feat('ok', { type: 'Polygon', coordinates: [rect(X, Y, 10, 10), hole] })];
@@ -163,7 +217,16 @@ describe('detect-invalid / repair-polygons', () => {
     const f = [
       feat('open', { type: 'Polygon', coordinates: [open] }),
       feat('openHole', { type: 'Polygon', coordinates: [rect(X, Y, 10, 10), hole.slice(0, 4)] }),
-      feat('short', { type: 'Polygon', coordinates: [[[X, Y], [X + 1, Y], [X, Y]]] }),
+      feat('short', {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [X, Y],
+            [X + 1, Y],
+            [X, Y],
+          ],
+        ],
+      }),
       polyF('ok', X + 100, Y, 10, 10),
     ];
     expect(preview(f, 'detect-invalid').affectedFeatureIds).toEqual(['open', 'openHole', 'short']);
@@ -175,13 +238,40 @@ describe('detect-invalid / repair-polygons', () => {
   });
 
   it('flags NaN / infinite coordinates', () => {
-    const bad = feat('nan', { type: 'Polygon', coordinates: [[[X, Y], [X + 10, Number.NaN], [X + 10, Y + 10], [X, Y]]] });
-    const inf = feat('inf', { type: 'Polygon', coordinates: [[[X, Y], [Number.POSITIVE_INFINITY, Y], [X + 10, Y + 10], [X, Y]]] });
+    const bad = feat('nan', {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [X, Y],
+          [X + 10, Number.NaN],
+          [X + 10, Y + 10],
+          [X, Y],
+        ],
+      ],
+    });
+    const inf = feat('inf', {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [X, Y],
+          [Number.POSITIVE_INFINITY, Y],
+          [X + 10, Y + 10],
+          [X, Y],
+        ],
+      ],
+    });
     expect(preview([bad, inf], 'detect-invalid').affectedFeatureIds).toEqual(['nan', 'inf']);
   });
 
   it('lines, points and null geometries are not flagged', () => {
-    const f = [line('l', [[X, Y], [X + 1, Y]]), feat('p', { type: 'Point', coordinates: [X, Y] }), feat('n', null)];
+    const f = [
+      line('l', [
+        [X, Y],
+        [X + 1, Y],
+      ]),
+      feat('p', { type: 'Point', coordinates: [X, Y] }),
+      feat('n', null),
+    ];
     expect(preview(f, 'detect-invalid').affectedFeatureIds).toEqual([]);
   });
 
@@ -198,7 +288,7 @@ describe('detect-invalid / repair-polygons', () => {
       valid,
     ];
     const out = apply(f, 'repair-polygons');
-    const rings = (out[0].geometry!.coordinates as Position[][]);
+    const rings = out[0].geometry!.coordinates as Position[][];
     expect(rings).toHaveLength(2); // the hole is kept
     for (const r of rings) expect(r[0]).toEqual(r[r.length - 1]);
     const mp = (out[1].geometry!.coordinates as Position[][][])[0][0];
@@ -209,9 +299,23 @@ describe('detect-invalid / repair-polygons', () => {
 });
 
 describe('fix-self-intersections', () => {
-  const hole: Position[] = [[X + 2, Y + 2], [X + 2, Y + 8], [X + 8, Y + 8], [X + 8, Y + 2], [X + 2, Y + 2]];
+  const hole: Position[] = [
+    [X + 2, Y + 2],
+    [X + 2, Y + 8],
+    [X + 8, Y + 8],
+    [X + 8, Y + 2],
+    [X + 2, Y + 2],
+  ];
   // figure of eight touching itself at (X+5, Y+5)
-  const eight: Position[] = [[X, Y], [X + 10, Y], [X + 5, Y + 5], [X + 10, Y + 10], [X, Y + 10], [X + 5, Y + 5], [X, Y]];
+  const eight: Position[] = [
+    [X, Y],
+    [X + 10, Y],
+    [X + 5, Y + 5],
+    [X + 10, Y + 10],
+    [X, Y + 10],
+    [X + 5, Y + 5],
+    [X, Y],
+  ];
 
   it('a normal closed polygon is NOT reported (its closing vertex repeats the first one)', () => {
     expect(preview([polyF('p', X, Y, 10, 10)], 'fix-self-intersections').affectedFeatureIds).toEqual([]);
@@ -253,7 +357,15 @@ describe('fix-self-intersections', () => {
   });
 
   it('lines that revisit a vertex are fixed too', () => {
-    const f = [line('l', [[X, Y], [X + 10, Y], [X + 10, Y + 10], [X + 10, Y], [X + 20, Y]])];
+    const f = [
+      line('l', [
+        [X, Y],
+        [X + 10, Y],
+        [X + 10, Y + 10],
+        [X + 10, Y],
+        [X + 20, Y],
+      ]),
+    ];
     expect(preview(f, 'fix-self-intersections').affectedFeatureIds).toEqual(['l']);
     const out = apply(f, 'fix-self-intersections');
     expect((out[0].geometry!.coordinates as Position[]).length).toBe(4);
@@ -314,7 +426,13 @@ describe('remove-slivers: real merge into the neighbour', () => {
   });
 
   it('keeps holes of the neighbour', () => {
-    const hole: Position[] = [[X + 40, Y + 40], [X + 40, Y + 60], [X + 60, Y + 60], [X + 60, Y + 40], [X + 40, Y + 40]];
+    const hole: Position[] = [
+      [X + 40, Y + 40],
+      [X + 40, Y + 60],
+      [X + 60, Y + 60],
+      [X + 60, Y + 40],
+      [X + 40, Y + 40],
+    ];
     const donut = feat('donut', { type: 'Polygon', coordinates: [rect(X, Y, 100, 100), hole] });
     const out = apply([donut, sliver], 'remove-slivers');
     expect((out[0].geometry!.coordinates as Position[][]).length).toBe(2);
@@ -352,7 +470,14 @@ describe('remove-slivers: real merge into the neighbour', () => {
 
 describe('remove-redundant-vertices', () => {
   it('drops consecutive vertices closer than the tolerance and keeps rings closed', () => {
-    const ring: Position[] = [[X, Y], [X + 0.05, Y], [X + 10, Y], [X + 10, Y + 10], [X, Y + 10], [X, Y]];
+    const ring: Position[] = [
+      [X, Y],
+      [X + 0.05, Y],
+      [X + 10, Y],
+      [X + 10, Y + 10],
+      [X, Y + 10],
+      [X, Y],
+    ];
     const out = apply([feat('p', { type: 'Polygon', coordinates: [ring] })], 'remove-redundant-vertices');
     const r = (out[0].geometry!.coordinates as Position[][])[0];
     expect(r).toHaveLength(5);
@@ -408,7 +533,7 @@ describe('remove-slivers report (applyCleaningDetailed)', () => {
   it('gives the same features as applyCleaning', () => {
     const f = [big, sliver, lonely('L1', 0)];
     expect(geospatialService.applyCleaningDetailed(f, 'remove-slivers', params(), UTM).features).toEqual(
-      geospatialService.applyCleaning(f, 'remove-slivers', params(), UTM)
+      geospatialService.applyCleaning(f, 'remove-slivers', params(), UTM),
     );
   });
 

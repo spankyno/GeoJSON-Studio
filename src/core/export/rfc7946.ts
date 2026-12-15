@@ -80,9 +80,7 @@ export function wgs84Warnings(issues: Wgs84Issues): string[] {
   const out: string[] = [];
   if (issues.nonFinite) out.push(t('rfc7946.registro_s_con_coordenadas_no', { nonFinite: issues.nonFinite }));
   if (issues.outOfRange) {
-    out.push(
-      t('rfc7946.registro_s_con_coordenadas_fuera', { outOfRange: issues.outOfRange })
-    );
+    out.push(t('rfc7946.registro_s_con_coordenadas_fuera', { outOfRange: issues.outOfRange }));
   }
   return out;
 }

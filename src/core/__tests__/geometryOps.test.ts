@@ -7,7 +7,15 @@ import type { GeoFeature, Position } from '../../types/gis';
 
 const F = IDENTITY_FRAME;
 const sq = (x: number, y: number, w = 10, h = 10): MultiPolygonCoords => [
-  [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]],
+  [
+    [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+      [x, y],
+    ],
+  ],
 ];
 const poly = (id: string, parts: MultiPolygonCoords, props: Record<string, unknown> = {}): GeoFeature => ({
   type: 'Feature',
@@ -82,8 +90,20 @@ describe('polygon union', () => {
   it('preserves holes', () => {
     const donut: MultiPolygonCoords = [
       [
-        [[0, 0], [30, 0], [30, 30], [0, 30], [0, 0]],
-        [[10, 10], [10, 20], [20, 20], [20, 10], [10, 10]],
+        [
+          [0, 0],
+          [30, 0],
+          [30, 30],
+          [0, 30],
+          [0, 0],
+        ],
+        [
+          [10, 10],
+          [10, 20],
+          [20, 20],
+          [20, 10],
+          [10, 10],
+        ],
       ],
     ];
     const u = unionMany([donut, sq(100, 100)]);
@@ -91,7 +111,17 @@ describe('polygon union', () => {
   });
 
   it('ignores Z values', () => {
-    const z: MultiPolygonCoords = [[[[0, 0, 5], [10, 0, 5], [10, 10, 5], [0, 10, 5], [0, 0, 5]]]];
+    const z: MultiPolygonCoords = [
+      [
+        [
+          [0, 0, 5],
+          [10, 0, 5],
+          [10, 10, 5],
+          [0, 10, 5],
+          [0, 0, 5],
+        ],
+      ],
+    ];
     expect(area(unionPair(z, sq(10, 0)))).toBeCloseTo(200, 6);
   });
 
@@ -113,8 +143,20 @@ describe('shared boundary', () => {
   it('perimeter counts holes', () => {
     const donut: MultiPolygonCoords = [
       [
-        [[0, 0], [30, 0], [30, 30], [0, 30], [0, 0]],
-        [[10, 10], [10, 20], [20, 20], [20, 10], [10, 10]],
+        [
+          [0, 0],
+          [30, 0],
+          [30, 30],
+          [0, 30],
+          [0, 0],
+        ],
+        [
+          [10, 10],
+          [10, 20],
+          [20, 20],
+          [20, 10],
+          [10, 10],
+        ],
       ],
     ];
     expect(perimeterM(donut, F)).toBeCloseTo(120 + 40, 6);
@@ -178,13 +220,22 @@ describe('dissolve', () => {
 
 /** Vincenty inverse on WGS84: geodesic distance in metres between two lon/lat points. */
 function geodesicM(a: Position, b: Position): number {
-  const A = 6378137, f = 1 / 298.257223563, B = (1 - f) * A;
+  const A = 6378137,
+    f = 1 / 298.257223563,
+    B = (1 - f) * A;
   const rad = (d: number) => (d * Math.PI) / 180;
-  const U1 = Math.atan((1 - f) * Math.tan(rad(a[1]))), U2 = Math.atan((1 - f) * Math.tan(rad(b[1])));
+  const U1 = Math.atan((1 - f) * Math.tan(rad(a[1]))),
+    U2 = Math.atan((1 - f) * Math.tan(rad(b[1])));
   const L = rad(b[0] - a[0]);
-  let lambda = L, sinSigma = 0, cosSigma = 0, sigma = 0, cos2Alpha = 0, cos2SigmaM = 0;
+  let lambda = L,
+    sinSigma = 0,
+    cosSigma = 0,
+    sigma = 0,
+    cos2Alpha = 0,
+    cos2SigmaM = 0;
   for (let i = 0; i < 200; i++) {
-    const sinL = Math.sin(lambda), cosL = Math.cos(lambda);
+    const sinL = Math.sin(lambda),
+      cosL = Math.cos(lambda);
     sinSigma = Math.hypot(Math.cos(U2) * sinL, Math.cos(U1) * Math.sin(U2) - Math.sin(U1) * Math.cos(U2) * cosL);
     if (sinSigma === 0) return 0;
     cosSigma = Math.sin(U1) * Math.sin(U2) + Math.cos(U1) * Math.cos(U2) * cosL;
@@ -200,7 +251,11 @@ function geodesicM(a: Position, b: Position): number {
   const u2 = (cos2Alpha * (A * A - B * B)) / (B * B);
   const kA = 1 + (u2 / 16384) * (4096 + u2 * (-768 + u2 * (320 - 175 * u2)));
   const kB = (u2 / 1024) * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
-  const dSigma = kB * sinSigma * (cos2SigmaM + (kB / 4) * (cosSigma * (-1 + 2 * cos2SigmaM ** 2) - (kB / 6) * cos2SigmaM * (-3 + 4 * sinSigma ** 2) * (-3 + 4 * cos2SigmaM ** 2)));
+  const dSigma =
+    kB *
+    sinSigma *
+    (cos2SigmaM +
+      (kB / 4) * (cosSigma * (-1 + 2 * cos2SigmaM ** 2) - (kB / 6) * cos2SigmaM * (-3 + 4 * sinSigma ** 2) * (-3 + 4 * cos2SigmaM ** 2)));
   return B * kA * (sigma - dSigma);
 }
 
@@ -232,7 +287,18 @@ describe('buffer in metres, whatever the CRS', () => {
   }
 
   it('buffers lines and polygons (polygon grows by the distance)', async () => {
-    const line: GeoFeature = { type: 'Feature', id: 'l', properties: {}, geometry: { type: 'LineString', coordinates: [[440000, 4474000], [440500, 4474000]] } };
+    const line: GeoFeature = {
+      type: 'Feature',
+      id: 'l',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [440000, 4474000],
+          [440500, 4474000],
+        ],
+      },
+    };
     const square: GeoFeature = poly('p', sq(440000, 4474000, 100, 100));
     const r = await bufferFeatures([line, square], 'EPSG:25830', { distanceM: 50, dissolve: false });
     expect(r.features).toHaveLength(2);
@@ -243,7 +309,12 @@ describe('buffer in metres, whatever the CRS', () => {
   });
 
   it('dissolve merges overlapping buffers into one feature', async () => {
-    const mk = (x: number): GeoFeature => ({ type: 'Feature', id: x, properties: {}, geometry: { type: 'Point', coordinates: [x, 4474000] } });
+    const mk = (x: number): GeoFeature => ({
+      type: 'Feature',
+      id: x,
+      properties: {},
+      geometry: { type: 'Point', coordinates: [x, 4474000] },
+    });
     const r = await bufferFeatures([mk(440000), mk(440100), mk(445000)], 'EPSG:25830', { distanceM: 100, dissolve: true });
     expect(r.features).toHaveLength(1);
     expect(r.features[0].properties).toMatchObject({ buffer_m: 100, source_features: 3 });
@@ -252,7 +323,10 @@ describe('buffer in metres, whatever the CRS', () => {
   });
 
   it('skips features without geometry and rejects invalid distances', async () => {
-    const r = await bufferFeatures([{ type: 'Feature', id: 1, properties: {}, geometry: null }], 'EPSG:4326', { distanceM: 10, dissolve: false });
+    const r = await bufferFeatures([{ type: 'Feature', id: 1, properties: {}, geometry: null }], 'EPSG:4326', {
+      distanceM: 10,
+      dissolve: false,
+    });
     expect(r.skipped).toBe(1);
     expect(r.features).toHaveLength(0);
     await expect(bufferFeatures([], 'EPSG:4326', { distanceM: 0, dissolve: false })).rejects.toThrow();

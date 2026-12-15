@@ -13,7 +13,15 @@ const pts = (n: number, x0 = 440000, y0 = 4474000): GeoFeature[] =>
     geometry: { type: 'Point' as const, coordinates: [x0 + (i % 100) * 10, y0 + Math.floor(i / 100) * 10] },
   }));
 const opts = (o: Partial<ExportOptions> = {}): ExportOptions => ({
-  format: 'geojson', scope: 'active', crs: 'EPSG:4326', sourceCrs: 'EPSG:25830', precision: 6, selectedProperties: [], fileName: 'capa', minify: false, ...o,
+  format: 'geojson',
+  scope: 'active',
+  crs: 'EPSG:4326',
+  sourceCrs: 'EPSG:25830',
+  precision: 6,
+  selectedProperties: [],
+  fileName: 'capa',
+  minify: false,
+  ...o,
 });
 const text = (d: { buffer: ArrayBuffer }) => new TextDecoder().decode(d.buffer);
 
@@ -23,26 +31,43 @@ class FakeWorker {
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onerror: (() => void) | null = null;
   terminated = false;
-  constructor() { FakeWorker.instances.push(this); }
+  constructor() {
+    FakeWorker.instances.push(this);
+  }
   postMessage(msg: unknown): void {
     const copy = structuredClone(msg) as WorkerIn;
     setTimeout(() => {
       if (this.terminated) return;
-      const deliver = (d: unknown) => { if (!this.terminated) this.onmessage?.({ data: structuredClone(d) }); };
+      const deliver = (d: unknown) => {
+        if (!this.terminated) this.onmessage?.({ data: structuredClone(d) });
+      };
       void handleWorkerMessageAsync(copy, (p) => deliver(p)).then(deliver);
     }, 0);
   }
-  terminate(): void { this.terminated = true; }
+  terminate(): void {
+    this.terminated = true;
+  }
 }
 class CrashingWorker extends FakeWorker {
-  postMessage(): void { setTimeout(() => this.onerror?.(), 0); }
+  postMessage(): void {
+    setTimeout(() => this.onerror?.(), 0);
+  }
 }
 class SilentWorker extends FakeWorker {
-  postMessage(): void { /* never answers */ }
+  postMessage(): void {
+    /* never answers */
+  }
 }
 
-beforeEach(() => { FakeWorker.instances = []; vi.stubGlobal('Worker', FakeWorker); });
-afterEach(() => { cancelAllWorkerJobs(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+  FakeWorker.instances = [];
+  vi.stubGlobal('Worker', FakeWorker);
+});
+afterEach(() => {
+  cancelAllWorkerJobs();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('2.8 buildExportFile', () => {
   it('encodes the same text generateExportContent produces, as UTF-8 bytes', () => {
@@ -64,7 +89,13 @@ describe('2.8 buildExportFile', () => {
   it('scope "all": every layer is reprojected from its own CRS to WGS84 before being merged', () => {
     const a = pts(2); // UTM 30N
     const b: GeoFeature[] = [{ type: 'Feature', id: 9, properties: {}, geometry: { type: 'Point', coordinates: [-3.7, 40.4] } }]; // already WGS84
-    const d = buildExportFile([{ crs: 'EPSG:25830', features: a }, { crs: 'EPSG:4326', features: b }], opts({ scope: 'all', sourceCrs: 'EPSG:4326' }));
+    const d = buildExportFile(
+      [
+        { crs: 'EPSG:25830', features: a },
+        { crs: 'EPSG:4326', features: b },
+      ],
+      opts({ scope: 'all', sourceCrs: 'EPSG:4326' }),
+    );
     const fc = JSON.parse(text(d));
     expect(fc.features).toHaveLength(3);
     for (const f of fc.features) {
@@ -89,7 +120,7 @@ describe('2.8 worker message', () => {
     const progress: number[] = [];
     const out = await handleWorkerMessageAsync(
       { id: 'e1', type: 'export', groups: [{ crs: 'EPSG:25830', features: pts(3000) }], options: opts({ format: 'kml' }) },
-      (p: WorkerProgress) => progress.push(p.progress)
+      (p: WorkerProgress) => progress.push(p.progress),
     );
     expect(out.ok).toBe(true);
     const d = (out as { result: ExportFileData }).result;

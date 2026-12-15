@@ -28,7 +28,10 @@ function mapCoords(coords: unknown, fn: (p: Position) => Position): unknown {
 }
 
 function boundsCentre(coords: unknown): [number, number] | null {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   const visit = (c: unknown): void => {
     if (!Array.isArray(c)) return;
     if (typeof c[0] === 'number') {
@@ -54,11 +57,7 @@ function hasNaN(coords: unknown): boolean {
  * Buffer a WGS84 geometry by `distanceM` metres. Returns Polygon / MultiPolygon in WGS84, or null
  * when the buffer is empty (e.g. a negative buffer that swallows the polygon).
  */
-export async function bufferWgs84Geometry(
-  geometry: GeoGeometry,
-  distanceM: number,
-  steps: number
-): Promise<GeoGeometry | null> {
+export async function bufferWgs84Geometry(geometry: GeoGeometry, distanceM: number, steps: number): Promise<GeoGeometry | null> {
   if (geometry.type === 'GeometryCollection') {
     const parts: MultiPolygonCoords[] = [];
     for (const g of geometry.geometries ?? []) {
@@ -73,10 +72,7 @@ export async function bufferWgs84Geometry(
   if (!centre) return null;
 
   const jsts = await loadJsts();
-  const local = proj4(
-    WGS84,
-    `+proj=aeqd +lat_0=${centre[1]} +lon_0=${centre[0]} +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs`
-  );
+  const local = proj4(WGS84, `+proj=aeqd +lat_0=${centre[1]} +lon_0=${centre[0]} +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs`);
   const projected = {
     type: geometry.type,
     coordinates: mapCoords(geometry.coordinates, (p) => local.forward([p[0], p[1]]) as Position),

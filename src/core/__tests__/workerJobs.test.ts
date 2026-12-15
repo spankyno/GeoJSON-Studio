@@ -24,7 +24,18 @@ const polys = (n: number): GeoFeature[] =>
       type: 'Feature' as const,
       id: i,
       properties: { name: `n${i}`, zona: `Z${i % 4}` },
-      geometry: { type: 'Polygon' as const, coordinates: [[[cx, cy], [cx + 60, cy], [cx + 60, cy + 60], [cx, cy + 60], [cx, cy]]] },
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [cx, cy],
+            [cx + 60, cy],
+            [cx + 60, cy + 60],
+            [cx, cy + 60],
+            [cx, cy],
+          ],
+        ],
+      },
     };
   });
 
@@ -78,7 +89,7 @@ describe('worker message handler (buffer and dissolve)', () => {
     const progress: number[] = [];
     const out = await handleWorkerMessageAsync(
       { id: 'a', type: 'buffer', features, crs: CRS, distanceM: 15, dissolve: false },
-      (p: WorkerProgress) => progress.push(p.progress)
+      (p: WorkerProgress) => progress.push(p.progress),
     );
     expect(out.ok).toBe(true);
     const direct = await bufferFeatures(features, CRS, { distanceM: 15, dissolve: false });
@@ -94,7 +105,7 @@ describe('worker message handler (buffer and dissolve)', () => {
     const progress: number[] = [];
     const out = await handleWorkerMessageAsync(
       { id: 'a', type: 'buffer', features: polys(30), crs: CRS, distanceM: 10, dissolve: true },
-      (p) => progress.push(p.progress)
+      (p) => progress.push(p.progress),
     );
     expect(out.ok).toBe(true);
     expect((out as { result: { features: unknown[] } }).result.features).toHaveLength(1);
@@ -176,12 +187,24 @@ describe('client: cancelling', () => {
   });
 
   it('simplify and clean also report a cancellation instead of redoing the work', async () => {
-    const cfg: SimplificationConfig = { algorithm: 'douglas-peucker', tolerance: 5, preserveTopology: true, preserveBorders: false, previewActive: false };
+    const cfg: SimplificationConfig = {
+      algorithm: 'douglas-peucker',
+      tolerance: 5,
+      preserveTopology: true,
+      preserveBorders: false,
+      previewActive: false,
+    };
     const s = simplifyInWorker(polys(80), cfg, CRS);
     cancelAllWorkerJobs();
     await expect(s).rejects.toSatisfy(isCancelled);
 
-    const params: CleaningParams = { sliverAreaThreshold: 0.5, snapTolerance: 0.2, duplicateCheckGeometry: true, duplicateCheckAttributes: false, mergeMaxGap: 1 };
+    const params: CleaningParams = {
+      sliverAreaThreshold: 0.5,
+      snapTolerance: 0.2,
+      duplicateCheckGeometry: true,
+      duplicateCheckAttributes: false,
+      mergeMaxGap: 1,
+    };
     const c = cleanAsyncDetailed(polys(300), 'remove-duplicates', params, undefined, CRS);
     cancelAllWorkerJobs();
     await expect(c).rejects.toSatisfy(isCancelled);

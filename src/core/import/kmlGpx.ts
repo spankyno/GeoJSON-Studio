@@ -23,7 +23,7 @@ export const defaultXmlParser: XmlParser = (text) => {
 /** Attribute tables hold scalars: flatten or drop what togeojson returns as objects. */
 export function sanitizeProperties(
   raw: Record<string, unknown> | null | undefined,
-  dropped: { coordinateProperties: number }
+  dropped: { coordinateProperties: number },
 ): Record<string, PropertyValue> {
   const out: Record<string, PropertyValue> = {};
   for (const [k, v] of Object.entries(raw ?? {})) {
@@ -46,7 +46,7 @@ export async function featuresFromXml(
   text: string,
   kind: 'kml' | 'gpx',
   fileName: string,
-  parse: XmlParser = defaultXmlParser
+  parse: XmlParser = defaultXmlParser,
 ): Promise<XmlImportResult> {
   const { kml, gpx } = await import('@tmcw/togeojson');
   let doc: Document;

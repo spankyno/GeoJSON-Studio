@@ -62,7 +62,13 @@ describe('simplification is CRS-aware (tolerance in metres)', () => {
   });
 });
 
-const square = (size: number): number[][] => [[0, 0], [size, 0], [size, size], [0, size], [0, 0]];
+const square = (size: number): number[][] => [
+  [0, 0],
+  [size, 0],
+  [size, size],
+  [0, size],
+  [0, 0],
+];
 
 /** A square of `side` metres placed near Madrid, expressed in the requested CRS. */
 function metreSquare(side: number, crs: string): GeoFeature {
@@ -103,7 +109,9 @@ describe('cleaning thresholds are CRS-aware', () => {
       };
       // vertices at 0, 2 m (too close, tolerance 5 m), 100 m, 200 m
       const line: GeoFeature = {
-        type: 'Feature', id: 1, properties: {},
+        type: 'Feature',
+        id: 1,
+        properties: {},
         geometry: { type: 'LineString', coordinates: [mk(0), mk(2), mk(100), mk(200)] },
       };
       const out = geospatialService.applyCleaning([line], 'remove-redundant-vertices', params, crs);
@@ -120,8 +128,18 @@ describe('cleaning thresholds are CRS-aware', () => {
         return fromWgs84(lon, lat, crs);
       };
       const a: GeoFeature = { type: 'Feature', id: 'a', properties: {}, geometry: { type: 'LineString', coordinates: [mk(0), mk(100)] } };
-      const near: GeoFeature = { type: 'Feature', id: 'b', properties: {}, geometry: { type: 'LineString', coordinates: [mk(103), mk(200)] } }; // 3 m gap
-      const far: GeoFeature = { type: 'Feature', id: 'c', properties: {}, geometry: { type: 'LineString', coordinates: [mk(300), mk(400)] } }; // 100 m gap
+      const near: GeoFeature = {
+        type: 'Feature',
+        id: 'b',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: [mk(103), mk(200)] },
+      }; // 3 m gap
+      const far: GeoFeature = {
+        type: 'Feature',
+        id: 'c',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: [mk(300), mk(400)] },
+      }; // 100 m gap
       const out = geospatialService.applyCleaning([a, near, far], 'merge-segments', params, crs);
       expect(out.length, crs).toBe(2); // a+near merged, far stays alone
     }

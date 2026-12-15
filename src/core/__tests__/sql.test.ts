@@ -33,44 +33,33 @@ describe('executeSql', () => {
   it('WHERE AND ORDER BY LIMIT', () => {
     const { result } = dataOperationsService.executeSql(
       "SELECT * FROM features WHERE properties.region = 'Norte' ORDER BY properties.population DESC LIMIT 1",
-      features
+      features,
     );
     expect(result.rows.length).toBe(1);
     expect(result.rows[0].population).toBe(300);
   });
 
   it('COUNT(*)', () => {
-    const { result } = dataOperationsService.executeSql(
-      "SELECT COUNT(*) FROM features WHERE properties.region = 'Norte'",
-      features
-    );
+    const { result } = dataOperationsService.executeSql("SELECT COUNT(*) FROM features WHERE properties.region = 'Norte'", features);
     expect(result.rows[0].count).toBe(2);
   });
 
   it('SUM', () => {
-    const { result } = dataOperationsService.executeSql(
-      'SELECT SUM(properties.population) FROM features',
-      features
-    );
+    const { result } = dataOperationsService.executeSql('SELECT SUM(properties.population) FROM features', features);
     expect(result.rows[0].sum).toBe(600);
   });
 
   it('IN list', () => {
-    const { result } = dataOperationsService.executeSql(
-      "SELECT * FROM features WHERE properties.name IN ('A', 'C')",
-      features
-    );
+    const { result } = dataOperationsService.executeSql("SELECT * FROM features WHERE properties.name IN ('A', 'C')", features);
     expect(result.rows.length).toBe(2);
   });
 
   it('UPDATE', () => {
     const { updatedFeatures, result } = dataOperationsService.executeSql(
       "UPDATE features SET properties.region = 'Centro' WHERE properties.name = 'A'",
-      features
+      features,
     );
     expect(result.affectedCount).toBe(1);
-    expect(updatedFeatures?.find((f) => f.properties?.name === 'A')?.properties?.region).toBe(
-      'Centro'
-    );
+    expect(updatedFeatures?.find((f) => f.properties?.name === 'A')?.properties?.region).toBe('Centro');
   });
 });

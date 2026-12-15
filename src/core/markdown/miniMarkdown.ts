@@ -12,9 +12,7 @@ export type Inline =
   | { type: 'br' };
 
 export type Block =
-  | { type: 'heading'; level: number; children: Inline[] }
-  | { type: 'paragraph'; children: Inline[] }
-  | { type: 'list'; items: Inline[][] };
+  { type: 'heading'; level: number; children: Inline[] } | { type: 'paragraph'; children: Inline[] } | { type: 'list'; items: Inline[][] };
 
 /** Only http, https and mailto links are rendered as links. */
 export function safeHref(href: string): string | null {

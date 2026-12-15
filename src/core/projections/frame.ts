@@ -29,7 +29,10 @@ export function metersPerDegree(latDeg: number): MetricFrame {
 }
 
 function centre(features: Array<{ geometry?: { coordinates?: unknown } | null }>): [number, number] | null {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   let any = false;
   const visit = (c: unknown): void => {
     if (!Array.isArray(c)) return;
@@ -47,10 +50,7 @@ function centre(features: Array<{ geometry?: { coordinates?: unknown } | null }>
   return any ? [(minX + maxX) / 2, (minY + maxY) / 2] : null;
 }
 
-export function getMetricFrame(
-  features: Array<{ geometry?: { coordinates?: unknown } | null }>,
-  crs: string
-): MetricFrame {
+export function getMetricFrame(features: Array<{ geometry?: { coordinates?: unknown } | null }>, crs: string): MetricFrame {
   const def = getCrsDefinition(crs);
   const c = centre(features);
   if (!def || !c) return IDENTITY_FRAME;

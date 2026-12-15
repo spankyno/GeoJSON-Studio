@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createElement } from 'react';
@@ -15,9 +15,11 @@ import { basemapLabel, BASEMAPS } from '../basemaps';
 import { geospatialService } from '../../services/geospatialService';
 import type { ExportOptions, GeoFeature } from '../../types/gis';
 
-const DICTS: Record<string, Record<string, Message>> = { es: es as unknown as Record<string, Message>, en: en as unknown as Record<string, Message> };
-const placeholders = (m: Message): string[] =>
-  [...new Set([...JSON.stringify(m).matchAll(/\{(\w+)\}/g)].map((x) => x[1]))].sort();
+const DICTS: Record<string, Record<string, Message>> = {
+  es: es as unknown as Record<string, Message>,
+  en: en as unknown as Record<string, Message>,
+};
+const placeholders = (m: Message): string[] => [...new Set([...JSON.stringify(m).matchAll(/\{(\w+)\}/g)].map((x) => x[1]))].sort();
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -51,12 +53,33 @@ describe('dictionaries', () => {
 
   it('English is really translated: only brand names, abbreviations and symbols are left identical', () => {
     const allowed = new Set([
-      'common.blog', 'common.aitor_hub', 'leftLayer.ext', 'common.geojson_studio', 'cursorReadout.lon', 'cursorReadout.lat',
-      'about.aitor_sanchez_gutierrez', 'preferences.epsg_4326_wgs_84', 'preferences.epsg_3857_web_mercator',
-      'preferences.epsg_25830_etrs89_utm_30n', 'cleaning.ha', 'geometry.buffer', 'rightTools.stats', 'about.vite', 'about.zustand',
-      'attributeTable.virtual_suffix', 'data.n_sel', 'fields.calc', 'geometry.sufijo_envelope', 'geometry.sufijo_buffer',
-      'geometry.from_to_features', 'simplification.original_0m', 'about.tailwind_css_v4', 'about.lucide_react',
-      'crsSelect.punto_cardinal_n', 'crsSelect.punto_cardinal_s', 'crsSelect.punto_cardinal_e',
+      'common.blog',
+      'common.aitor_hub',
+      'leftLayer.ext',
+      'common.geojson_studio',
+      'cursorReadout.lon',
+      'cursorReadout.lat',
+      'about.aitor_sanchez_gutierrez',
+      'preferences.epsg_4326_wgs_84',
+      'preferences.epsg_3857_web_mercator',
+      'preferences.epsg_25830_etrs89_utm_30n',
+      'cleaning.ha',
+      'geometry.buffer',
+      'rightTools.stats',
+      'about.vite',
+      'about.zustand',
+      'attributeTable.virtual_suffix',
+      'data.n_sel',
+      'fields.calc',
+      'geometry.sufijo_envelope',
+      'geometry.sufijo_buffer',
+      'geometry.from_to_features',
+      'simplification.original_0m',
+      'about.tailwind_css_v4',
+      'about.lucide_react',
+      'crsSelect.punto_cardinal_n',
+      'crsSelect.punto_cardinal_s',
+      'crsSelect.punto_cardinal_e',
     ]);
     const same = Object.keys(es).filter((k) => JSON.stringify(DICTS.es[k]) === JSON.stringify(DICTS.en[k]) && !allowed.has(k));
     expect(same).toEqual([]);
@@ -82,7 +105,9 @@ function sources(dir = join(process.cwd(), 'src')): string[] {
 
 describe('source code', () => {
   it('has no dead messages: every key in the dictionary is used somewhere', () => {
-    const code = sources().map((f) => readFileSync(f, 'utf8')).join('\n');
+    const code = sources()
+      .map((f) => readFileSync(f, 'utf8'))
+      .join('\n');
     const dead = Object.keys(es).filter((k) => !code.includes(`'${k}'`) && !code.includes(`"${k}"`));
     expect(dead).toEqual([]);
   });
@@ -98,8 +123,12 @@ describe('source code', () => {
     for (const f of sources()) {
       const rel = relative(process.cwd(), f);
       if (/demoGeoJSON|src\/i18n\//.test(rel)) continue;
-      readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-        if (/[áéíóúñÁÉÍÓÚÑ¿¡]/.test(line) && !ALLOWED.some((a) => a.test(line))) offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 90)}`);
+      const lines = readFileSync(f, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        // The formatter may put `label:` and its `labelKey:` on neighbouring lines of the same object
+        const fallbackLabel = /^\s*label:/.test(line) && /labelKey:/.test(lines[i + 1] ?? '');
+        if (/[áéíóúñÁÉÍÓÚÑ¿¡]/.test(line) && !fallbackLabel && !ALLOWED.some((a) => a.test(line)))
+          offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 90)}`);
       });
     }
     expect(offenders).toEqual([]);
@@ -149,7 +178,11 @@ describe('language detection', () => {
     expect(detectLocale()).toBe('es');
   });
   it('a broken localStorage does not break detection', () => {
-    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied'); } });
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('denied');
+      },
+    });
     vi.stubGlobal('navigator', { languages: ['en-GB'] });
     expect(detectLocale()).toBe('en');
   });
@@ -166,7 +199,7 @@ describe('l10n: numbers, dates, lists and sorting follow language AND region', (
     expect(formatPercent(0.256, 1)).toBe('25.6%');
   });
 
-  it('uses the browser\'s regional variant of the active language (es-MX, en-US)', async () => {
+  it("uses the browser's regional variant of the active language (es-MX, en-US)", async () => {
     vi.stubGlobal('navigator', { languages: ['en-US', 'es-MX'] });
     expect(intlLocale()).toBe('es-MX');
     await setLocale('en');
@@ -212,7 +245,16 @@ describe('l10n: numbers, dates, lists and sorting follow language AND region', (
   it('files are never localised: exported numbers keep "." whatever the language', async () => {
     await setLocale('en');
     const f: GeoFeature = { type: 'Feature', id: 1, properties: { v: 1234.5 }, geometry: { type: 'Point', coordinates: [-3.7, 40.4] } };
-    const opts: ExportOptions = { format: 'csv', scope: 'active', crs: 'EPSG:4326', sourceCrs: 'EPSG:4326', precision: 6, selectedProperties: [], fileName: 'x', minify: false };
+    const opts: ExportOptions = {
+      format: 'csv',
+      scope: 'active',
+      crs: 'EPSG:4326',
+      sourceCrs: 'EPSG:4326',
+      precision: 6,
+      selectedProperties: [],
+      fileName: 'x',
+      minify: false,
+    };
     const { generateExportContent } = await import('../export/generate');
     expect(generateExportContent([f], opts).content).toContain('1234.5');
     expect(generateExportContent([f], { ...opts, format: 'geojson' }).content).toContain('-3.7');
@@ -220,12 +262,42 @@ describe('l10n: numbers, dates, lists and sorting follow language AND region', (
 });
 
 describe('messages produced outside React follow the language too', () => {
-  const gpx: ExportOptions = { format: 'gpx', scope: 'active', crs: 'EPSG:4326', sourceCrs: 'EPSG:4326', precision: 6, selectedProperties: [], fileName: 'x', minify: false };
-  const poly: GeoFeature = { type: 'Feature', id: 1, properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } };
+  const gpx: ExportOptions = {
+    format: 'gpx',
+    scope: 'active',
+    crs: 'EPSG:4326',
+    sourceCrs: 'EPSG:4326',
+    precision: 6,
+    selectedProperties: [],
+    fileName: 'x',
+    minify: false,
+  };
+  const poly: GeoFeature = {
+    type: 'Feature',
+    id: 1,
+    properties: {},
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+        ],
+      ],
+    },
+  };
 
   it('the worker translates its warnings into the language the job asked for', async () => {
     const run = async (locale: 'es' | 'en') => {
-      const out = await handleWorkerMessageAsync({ id: 'a', type: 'export', groups: [{ crs: 'EPSG:4326', features: [poly] }], options: gpx, locale });
+      const out = await handleWorkerMessageAsync({
+        id: 'a',
+        type: 'export',
+        groups: [{ crs: 'EPSG:4326', features: [poly] }],
+        options: gpx,
+        locale,
+      });
       return (out as { result: { warnings: string[] } }).result.warnings.join(' ');
     };
     expect(await run('es')).toMatch(/GPX no tiene polígonos/);

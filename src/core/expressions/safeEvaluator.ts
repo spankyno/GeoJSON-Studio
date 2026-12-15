@@ -30,25 +30,7 @@ interface Token {
   pos: number;
 }
 
-const OPERATORS = new Set([
-  '===',
-  '!==',
-  '==',
-  '!=',
-  '<=',
-  '>=',
-  '<',
-  '>',
-  '&&',
-  '||',
-  '!',
-  '+',
-  '-',
-  '*',
-  '/',
-  '%',
-  '??',
-]);
+const OPERATORS = new Set(['===', '!==', '==', '!=', '<=', '>=', '<', '>', '&&', '||', '!', '+', '-', '*', '/', '%', '??']);
 
 const ALLOWED_STRING_METHODS = new Set([
   'includes',
@@ -212,7 +194,15 @@ class Parser {
   private expect(type: TokenType, value?: string): Token {
     const tok = this.current();
     if (tok.type !== type || (value !== undefined && tok.value !== value)) {
-      throw new Error(t('safeEvaluator.se_esperaba_en_pos_encontrado', { type, value: value ? ` "${value}"` : '', pos: tok.pos, type2: tok.type, value2: tok.value }));
+      throw new Error(
+        t('safeEvaluator.se_esperaba_en_pos_encontrado', {
+          type,
+          value: value ? ` "${value}"` : '',
+          pos: tok.pos,
+          type2: tok.type,
+          value2: tok.value,
+        }),
+      );
     }
     return this.consume();
   }
@@ -259,10 +249,7 @@ class Parser {
 
   private parseEquality(): AstNode {
     let left = this.parseRelational();
-    while (
-      this.current().type === 'op' &&
-      ['===', '!==', '==', '!='].includes(this.current().value)
-    ) {
+    while (this.current().type === 'op' && ['===', '!==', '==', '!='].includes(this.current().value)) {
       const op = this.consume().value;
       const right = this.parseRelational();
       left = { type: 'binary', op, left, right };
@@ -272,10 +259,7 @@ class Parser {
 
   private parseRelational(): AstNode {
     let left = this.parseAdd();
-    while (
-      this.current().type === 'op' &&
-      ['<', '>', '<=', '>='].includes(this.current().value)
-    ) {
+    while (this.current().type === 'op' && ['<', '>', '<=', '>='].includes(this.current().value)) {
       const op = this.consume().value;
       const right = this.parseAdd();
       left = { type: 'binary', op, left, right };
@@ -425,9 +409,7 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
       if (node.name === 'properties' || node.name === 'p') {
         return (feature.properties ?? {}) as unknown as PropertyValue;
       }
-      throw new Error(
-        t('safeEvaluator.identificador_no_permitido_usa_featu', { name: node.name })
-      );
+      throw new Error(t('safeEvaluator.identificador_no_permitido_usa_featu', { name: node.name }));
     }
     case 'member': {
       const obj = evaluate(node.object, feature, index);
@@ -435,7 +417,7 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
       if (typeof obj !== 'object') {
         // string method access
         if (typeof obj === 'string' && ALLOWED_STRING_METHODS.has(node.property)) {
-          return (obj as any)[node.property].bind(obj);
+          return (obj as unknown as Record<string, (...a: unknown[]) => unknown>)[node.property].bind(obj) as unknown as PropertyValue;
         }
         throw new Error(t('safeEvaluator.no_se_puede_acceder_a', { property: node.property }));
       }
@@ -457,19 +439,19 @@ function evaluate(node: AstNode, feature: GeoFeature, index: number): PropertyVa
       // Math object (returned via identifier "Math")
       if (obj === Math || (typeof obj === 'object' && obj !== null && 'abs' in (obj as object) && 'ceil' in (obj as object))) {
         if (!ALLOWED_MATH.has(methodName)) throw new Error(t('safeEvaluator.funcion_math_no_permitida', { methodName }));
-        return (Math as any)[methodName](...args);
+        return (Math as unknown as Record<string, (...a: unknown[]) => unknown>)[methodName](...args) as PropertyValue;
       }
       if (typeof obj === 'string') {
         if (!ALLOWED_STRING_METHODS.has(methodName)) {
           throw new Error(t('safeEvaluator.metodo_de_cadena_no_permitido', { methodName }));
         }
-        const fn = (obj as any)[methodName];
+        const fn = (obj as unknown as Record<string, unknown>)[methodName];
         if (typeof fn !== 'function') throw new Error(t('safeEvaluator.metodo_no_disponible', { methodName }));
-        return fn.apply(obj, args);
+        return (fn as (...a: unknown[]) => unknown).apply(obj, args) as PropertyValue;
       }
       // Optional: geometry helpers
       if (obj && typeof obj === 'object' && methodName === 'type' && 'type' in (obj as object)) {
-        return (obj as any).type;
+        return (obj as { type: unknown }).type as PropertyValue;
       }
       throw new Error(t('safeEvaluator.llamada_no_permitida_2', { methodName }));
     }
@@ -552,22 +534,15 @@ export function compileExpression(expression: string): (feature: GeoFeature, ind
 
   return (feature: GeoFeature, index: number) => {
     const start = performance.now();
-    try {
-      const result = evaluate(ast, feature, index);
-      if (performance.now() - start > MAX_EVAL_TIME_MS) {
-        throw new Error(t('safeEvaluator.expresion_excedio_el_tiempo_maximo'));
-      }
-      return result;
-    } catch (err) {
-      throw err;
+    const result = evaluate(ast, feature, index);
+    if (performance.now() - start > MAX_EVAL_TIME_MS) {
+      throw new Error(t('safeEvaluator.expresion_excedio_el_tiempo_maximo'));
     }
+    return result;
   };
 }
 
-export function safeEvaluateFilter(
-  features: GeoFeature[],
-  expression: string
-): { matchingIds: string[]; error?: string } {
+export function safeEvaluateFilter(features: GeoFeature[], expression: string): { matchingIds: string[]; error?: string } {
   try {
     if (!expression.trim()) {
       return { matchingIds: [], error: t('safeEvaluator.escribe_una_expresion_de_filtro') };
@@ -582,7 +557,7 @@ export function safeEvaluateFilter(
           : f.properties?.id !== undefined && f.properties?.id !== null
             ? String(f.properties.id)
             : `idx-${i}`;
-      if (Boolean(fn(f, i))) {
+      if (fn(f, i)) {
         matchingIds.push(key);
       }
     }
@@ -595,8 +570,6 @@ export function safeEvaluateFilter(
   }
 }
 
-export function safeEvaluateFieldExpression(
-  expression: string
-): (feature: GeoFeature, index: number) => PropertyValue {
+export function safeEvaluateFieldExpression(expression: string): (feature: GeoFeature, index: number) => PropertyValue {
   return compileExpression(expression);
 }
