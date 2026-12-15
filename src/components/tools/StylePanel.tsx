@@ -1,15 +1,13 @@
 import { Palette } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-  buildCategorizedStyle,
-  buildGraduatedStyle,
-  DEFAULT_PALETTE,
-} from '../../core/style/classifier';
+import { buildCategorizedStyle, buildGraduatedStyle, DEFAULT_PALETTE } from '../../core/style/classifier';
 import { collectLayerPropertyKeys } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { GraduatedMethod, StyleMode } from '../../types/gis';
+import { useT } from '../../i18n/react';
 
 export function StylePanel() {
+  const { t } = useT();
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const setLayerStyle = useStudioStore((s) => s.setLayerStyle);
@@ -21,9 +19,7 @@ export function StylePanel() {
 
   const [mode, setMode] = useState<StyleMode>(activeLayer?.style?.mode ?? 'single');
   const [field, setField] = useState(activeLayer?.style?.field ?? fields[0] ?? '');
-  const [method, setMethod] = useState<GraduatedMethod>(
-    activeLayer?.style?.method ?? 'quantile'
-  );
+  const [method, setMethod] = useState<GraduatedMethod>(activeLayer?.style?.method ?? 'quantile');
   const [classCount, setClassCount] = useState(activeLayer?.style?.classCount ?? 5);
 
   if (!activeLayer) return null;
@@ -31,11 +27,11 @@ export function StylePanel() {
   const apply = () => {
     if (mode === 'single') {
       setLayerStyle(activeLayer.id, { mode: 'single', singleColor: activeLayer.color });
-      addToast({ type: 'success', title: 'Estilo único aplicado' });
+      addToast({ type: 'success', title: t('style.estilo_unico_aplicado') });
       return;
     }
     if (!field) {
-      addToast({ type: 'warning', title: 'Elige un campo' });
+      addToast({ type: 'warning', title: t('style.elige_un_campo') });
       return;
     }
     if (mode === 'categorized') {
@@ -43,8 +39,8 @@ export function StylePanel() {
       setLayerStyle(activeLayer.id, style);
       addToast({
         type: 'success',
-        title: 'Estilo categorizado',
-        message: `${Object.keys(style.categories ?? {}).length} clases en "${field}".`,
+        title: t('style.estilo_categorizado'),
+        message: t('style.clases_en', { itemCount: Object.keys(style.categories ?? {}).length, field }),
       });
       return;
     }
@@ -52,8 +48,8 @@ export function StylePanel() {
     setLayerStyle(activeLayer.id, style);
     addToast({
       type: 'success',
-      title: 'Estilo graduado',
-      message: `${style.colors?.length ?? 0} intervalos (${method}) en "${field}".`,
+      title: t('style.estilo_graduado'),
+      message: t('style.intervalos_en', { value: style.colors?.length ?? 0, method, field }),
     });
   };
 
@@ -72,17 +68,17 @@ export function StylePanel() {
     <section className="space-y-2.5 pt-1 border-t border-zinc-200 dark:border-white/[0.06]">
       <div className="flex items-center gap-1.5">
         <Palette className="w-3.5 h-3.5 text-teal-500" />
-        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">Simbología</h3>
+        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('style.simbologia')}</h3>
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] text-zinc-500">Modo</label>
+        <label className="text-[11px] text-zinc-500">{t('style.modo')}</label>
         <div className="grid grid-cols-3 gap-1">
           {(
             [
-              ['single', 'Único'],
-              ['categorized', 'Categorías'],
-              ['graduated', 'Graduado'],
+              ['single', t('style.unico')],
+              ['categorized', t('style.categorias')],
+              ['graduated', t('style.graduado')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -103,7 +99,7 @@ export function StylePanel() {
 
       {mode === 'single' && (
         <div className="flex items-center gap-2">
-          <label className="text-[11px] text-zinc-500">Color</label>
+          <label className="text-[11px] text-zinc-500">{t('style.color')}</label>
           <input
             type="color"
             value={activeLayer.color}
@@ -116,13 +112,13 @@ export function StylePanel() {
       {mode !== 'single' && (
         <>
           <div className="space-y-1">
-            <label className="text-[11px] text-zinc-500">Campo</label>
+            <label className="text-[11px] text-zinc-500">{t('common.campo')}</label>
             <select
               value={field}
               onChange={(e) => setField(e.target.value)}
               className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-xs"
             >
-              {fields.length === 0 && <option value="">Sin campos</option>}
+              {fields.length === 0 && <option value="">{t('style.sin_campos')}</option>}
               {fields.map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -133,18 +129,18 @@ export function StylePanel() {
           {mode === 'graduated' && (
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="text-[11px] text-zinc-500">Método</label>
+                <label className="text-[11px] text-zinc-500">{t('style.metodo')}</label>
                 <select
                   value={method}
                   onChange={(e) => setMethod(e.target.value as GraduatedMethod)}
                   className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-xs"
                 >
-                  <option value="quantile">Cuantiles</option>
-                  <option value="equal-interval">Intervalos iguales</option>
+                  <option value="quantile">{t('style.cuantiles')}</option>
+                  <option value="equal-interval">{t('style.intervalos_iguales')}</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] text-zinc-500">Clases</label>
+                <label className="text-[11px] text-zinc-500">{t('style.clases')}</label>
                 <input
                   type="number"
                   min={2}
@@ -164,19 +160,16 @@ export function StylePanel() {
         onClick={apply}
         className="w-full py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition-colors"
       >
-        Aplicar estilo
+        {t('style.aplicar_estilo')}
       </button>
 
       {legend.length > 0 && (
         <div className="space-y-1 pt-1">
-          <div className="text-[10px] uppercase tracking-wide text-zinc-500">Leyenda</div>
+          <div className="text-[10px] uppercase tracking-wide text-zinc-500">{t('style.leyenda')}</div>
           <div className="space-y-0.5 max-h-36 overflow-y-auto">
             {legend.map(([label, color]) => (
               <div key={label} className="flex items-center gap-2 text-[11px]">
-                <span
-                  className="w-3 h-3 rounded-sm border border-black/10 shrink-0"
-                  style={{ background: color }}
-                />
+                <span className="w-3 h-3 rounded-sm border border-black/10 shrink-0" style={{ background: color }} />
                 <span className="truncate text-zinc-600 dark:text-zinc-300 font-mono">{label}</span>
               </div>
             ))}

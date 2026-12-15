@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildCategorizedStyle,
-  buildGraduatedStyle,
-  computeBreaks,
-  resolveFeatureColor,
-  uniqueValues,
-} from '../style/classifier';
+import { buildCategorizedStyle, buildGraduatedStyle, computeBreaks, resolveFeatureColor, uniqueValues } from '../style/classifier';
 import { GeoFeature } from '../../types/gis';
 
 const feats = (rows: Array<Record<string, string | number>>): GeoFeature[] =>

@@ -2,18 +2,22 @@ import { create } from 'zustand';
 import {
   applySnapshot,
   cloneLayers,
+  COALESCE_WINDOW_MS,
   makeFullSnapshot,
   makeLayerFeaturesSnapshot,
+  makeLayerPropsSnapshot,
+  snapshotOfCurrent,
+  trimHistory,
   type HistorySnapshot,
 } from '../core/history/snapshot';
+import { newLayerId } from '../core/ids';
 import { DEMO_LAYERS, LAYER_PALETTE } from '../data/demoGeoJSON';
-import { fileService } from '../services/fileService';
+import { projectStorage, type StorageKind } from '../services/projectStorage';
 import { geospatialService, getFeatureKey } from '../services/geospatialService';
 import {
   BasemapStyle,
   BottomPanelTab,
   ChangelogEntry,
-  CleaningOperationId,
   CleaningParams,
   CleaningPreviewResult,
   ConfirmDialogState,
@@ -29,14 +33,42 @@ import {
   StudioPreferences,
   ToastNotification,
 } from '../types/gis';
+import { t } from '../i18n';
+import { formatTime } from '../i18n/format';
 
-export type ModalType = 'export' | 'preferences' | 'about' | 'privacy' | null;
+/** A long job running in the worker. Kept in the store (not in a component) so that it survives switching tabs. */
+export interface ActiveJob {
+  kind: 'buffer' | 'dissolve' | 'export';
+  label: string;
+  /** 0..100 */
+  progress: number;
+}
+
+/** Extra options of pushHistory. */
+export interface HistoryOptions {
+  /** Record only the properties of this layer (name, colour, opacity, symbology, CRS), not its features. */
+  propsOfLayer?: string;
+  /** Same key on the same layer within COALESCE_WINDOW_MS = one undo step (a slider being dragged). */
+  coalesceKey?: string;
+}
+
+export type ModalType = 'export' | 'preferences' | 'about' | 'privacy' | 'crs-select' | null;
 
 interface StudioState {
   // Project
   projectName: string;
   isDirty: boolean;
   lastSavedAt: string | null;
+  /** The long job in progress (only one at a time: there is a single worker), or null. */
+  activeJob: ActiveJob | null;
+  /** Returns false (and does nothing) if another job is already running. */
+  startJob: (kind: ActiveJob['kind'], label: string) => boolean;
+  setJobProgress: (progress: number) => void;
+  finishJob: () => void;
+  /** false until the saved project (if any) has been read from the browser storage at start-up. */
+  hydrated: boolean;
+  /** Where the project is stored (null until known). */
+  storageKind: StorageKind | null;
   theme: 'dark' | 'light';
 
   // Layers & Features
@@ -85,6 +117,8 @@ interface StudioState {
 
   // Modals, Dialogs, Toasts, Preferences
   activeModal: ModalType;
+  /** Layers whose UTM zone was guessed on import and still needs the user's confirmation. */
+  crsPromptQueue: string[];
   confirmDialog: ConfirmDialogState | null;
   toasts: ToastNotification[];
   preferences: StudioPreferences;
@@ -93,11 +127,13 @@ interface StudioState {
   setTheme: (theme: 'dark' | 'light') => void;
   toggleTheme: () => void;
   setProjectName: (name: string) => void;
-  saveProjectLocal: () => void;
+  saveProjectLocal: () => Promise<void>;
+  /** Reads the saved project (migrating an old localStorage one) once, at start-up. */
+  hydrateProject: () => Promise<void>;
   loadDemoProject: () => void;
 
   // History
-  pushHistory: (actionLabel: string, layerName?: string, summary?: string, forceFull?: boolean) => void;
+  pushHistory: (actionLabel: string, layerName?: string, summary?: string, forceFull?: boolean, opts?: HistoryOptions) => void;
   undo: () => void;
   redo: () => void;
 
@@ -113,7 +149,8 @@ interface StudioState {
   setLayerColor: (id: string, color: string) => void;
   setLayerOpacity: (id: string, opacity: number) => void;
   setLayerStyle: (id: string, style: import('../types/gis').LayerStyleConfig | undefined) => void;
-  updateLayerCrs: (id: string, crs: string) => void;
+  /** `recordHistory: false` when the caller already recorded a snapshot that includes the CRS (reprojection). */
+  updateLayerCrs: (id: string, crs: string, opts?: { recordHistory?: boolean }) => void;
   moveLayerOrder: (id: string, direction: 'up' | 'down') => void;
 
   // Feature & Selection actions
@@ -155,6 +192,8 @@ interface StudioState {
   setActiveRightTab: (tab: RightToolTab) => void;
   setActiveBottomTab: (tab: BottomPanelTab) => void;
   setActiveModal: (modal: ModalType) => void;
+  /** Apply (or keep, with null) the CRS chosen for the first layer in the confirmation queue. */
+  resolveCrsPrompt: (layerId: string, crs: string | null) => void;
   requestConfirm: (dialog: Omit<ConfirmDialogState, 'isOpen'>) => void;
   closeConfirm: () => void;
   addToast: (toast: Omit<ToastNotification, 'id'>) => void;
@@ -162,17 +201,30 @@ interface StudioState {
   updatePreferences: (patch: Partial<StudioPreferences>) => void;
 }
 
+const MAX_CHANGELOG = 200;
+
 function nowTimeLabel(): string {
-  return new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return formatTime(new Date());
 }
 
-const savedProject = typeof window !== 'undefined' ? fileService.loadProjectLocally() : null;
-const initialLayers = savedProject?.layers?.length ? savedProject.layers : cloneLayers(DEMO_LAYERS);
+const initialLayers = cloneLayers(DEMO_LAYERS);
 
 export const useStudioStore = create<StudioState>((set, get) => ({
-  projectName: savedProject?.projectName || 'Madrid_Red_Urbana_2026',
+  projectName: 'Madrid_Red_Urbana_2026',
   isDirty: false,
-  lastSavedAt: savedProject?.savedAt || null,
+  lastSavedAt: null,
+  hydrated: false,
+  storageKind: null,
+  activeJob: null,
+
+  startJob: (kind, label) => {
+    if (get().activeJob) return false;
+    set({ activeJob: { kind, label, progress: 0 } });
+    return true;
+  },
+  setJobProgress: (progress) => set((state) => (state.activeJob ? { activeJob: { ...state.activeJob, progress } } : state)),
+  finishJob: () => set({ activeJob: null }),
+
   theme: 'dark',
 
   layers: initialLayers,
@@ -186,7 +238,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   future: [],
 
   activeTool: 'identify',
-  basemap: 'dark-vector',
+  basemap: 'osm-tiles',
   showBasemap: true,
   cursorCoords: [-3.7038, 40.4168],
   mapCenter: [-3.7038, 40.425],
@@ -197,10 +249,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   simplificationConfig: {
     algorithm: 'douglas-peucker',
-    tolerance: 0.0025,
+    tolerance: 250, // metres
     preserveTopology: true,
     preserveBorders: true,
     previewActive: false,
+    snapTolerance: 0, // metres; 0 = no snapping
   },
 
   cleaningParams: {
@@ -218,8 +271,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       id: 'log-init-1',
       timestamp: nowTimeLabel(),
       category: 'import',
-      title: 'Proyecto cargado',
-      detail: `${initialLayers.length} capas geoespaciales listas en el visor.`,
+      title: t('useStudioStore.proyecto_cargado'),
+      detail: t('useStudioStore.capas_geoespaciales_listas_en_el', { initialLayersCount: initialLayers.length }),
       status: 'success',
       affectedRecords: initialLayers.reduce((acc, l) => acc + l.features.length, 0),
     },
@@ -228,9 +281,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     {
       id: 'chg-init',
       timestamp: nowTimeLabel(),
-      action: 'Inicio de sesión',
-      layerName: 'Proyecto completo',
-      summary: 'Estado inicial cargado en el espacio de trabajo.',
+      action: t('useStudioStore.inicio_de_sesion'),
+      layerName: t('useStudioStore.proyecto_completo'),
+      summary: t('useStudioStore.estado_inicial_cargado_en_el'),
       undoable: false,
     },
   ],
@@ -246,14 +299,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   activeBottomTab: 'atributos',
 
   activeModal: null,
+  crsPromptQueue: [],
   confirmDialog: null,
   toasts: [],
   preferences: {
     defaultCrs: 'EPSG:4326',
     coordinatePrecision: 6,
-    autoSaveLocal: false,
     confirmDestructive: true,
-    snapToGrid: false,
     showVertexHandles: true,
     tablePageSize: 25,
   },
@@ -280,25 +332,77 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   setProjectName: (projectName) => set({ projectName, isDirty: true }),
 
-  saveProjectLocal: () => {
+  hydrateProject: async () => {
+    if (get().hydrated) return;
+    // A browser that never answers must not leave the app on a blank screen
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+    let result: Awaited<ReturnType<typeof projectStorage.load>> | null;
+    try {
+      result = await Promise.race([projectStorage.load(), timeout]);
+    } catch {
+      result = null;
+    }
+    const project = result?.project;
+    if (project && project.layers.length > 0) {
+      set({
+        projectName: project.projectName || t('useStudioStore.proyecto'),
+        layers: project.layers,
+        activeLayerId: project.layers[0]?.id ?? null,
+        lastSavedAt: project.savedAt || null,
+        isDirty: false,
+        storageKind: result?.kind ?? null,
+        hydrated: true,
+      });
+      if (result?.migrated) {
+        get().addOperationLog({
+          category: 'layer',
+          title: t('store.proyecto_migrado'),
+          detail: t('useStudioStore.el_proyecto_guardado_en_localstorage'),
+          status: 'success',
+        });
+      }
+      return;
+    }
+    set({ storageKind: result?.kind ?? null, hydrated: true });
+    if (result === null) {
+      get().addToast({
+        type: 'warning',
+        title: t('useStudioStore.no_se_pudo_leer_el'),
+        message: t('useStudioStore.el_navegador_tardo_demasiado_o'),
+      });
+    }
+  },
+
+  saveProjectLocal: async () => {
     const { projectName, layers } = get();
     const savedAt = new Date().toISOString();
-    fileService.saveProjectLocally({
-      projectName,
-      crs: 'EPSG:4326',
-      savedAt,
-      layers,
-    });
-    set({ isDirty: false, lastSavedAt: savedAt });
+    const result = await projectStorage.save({ projectName, crs: 'EPSG:4326', savedAt, layers });
+    if (!result.ok) {
+      const quota = result.error === 'quota';
+      get().addToast({
+        type: 'error',
+        title: t('useStudioStore.no_se_pudo_guardar_el'),
+        message: quota ? t('useStudioStore.no_queda_espacio_en_el') : t('useStudioStore.el_navegador_rechazo_la_escritura'),
+      });
+      get().addOperationLog({
+        category: 'layer',
+        title: t('useStudioStore.guardado_local_fallido'),
+        detail: t('useStudioStore.no_se_pudo_almacenar_en', { projectName, value: quota ? t('useStudioStore.sin_espacio') : '' }),
+        status: 'error',
+      });
+      return;
+    }
+    const where = result.kind === 'indexeddb' ? 'IndexedDB' : t('useStudioStore.localstorage_limite_de_5_mb');
+    set({ isDirty: false, lastSavedAt: savedAt, storageKind: result.kind });
     get().addToast({
       type: 'success',
-      title: 'Proyecto guardado localmente',
-      message: `"${projectName}" almacenado en el navegador.`,
+      title: t('useStudioStore.proyecto_guardado_localmente'),
+      message: t('useStudioStore.almacenado_en_el_navegador', { projectName, where }),
     });
     get().addOperationLog({
       category: 'layer',
-      title: 'Guardado local',
-      detail: `Proyecto "${projectName}" guardado correctamente.`,
+      title: t('useStudioStore.guardado_local'),
+      detail: t('useStudioStore.proyecto_guardado_en', { projectName, where }),
       status: 'success',
     });
   },
@@ -319,25 +423,36 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     get().triggerFitBounds('active');
     get().addToast({
       type: 'info',
-      title: 'Proyecto de demostración restaurado',
+      title: t('useStudioStore.proyecto_de_demostracion_restaurado'),
     });
   },
 
-  pushHistory: (actionLabel, layerName = 'Capa activa', summary = '', forceFull = false) => {
+  pushHistory: (actionLabel, layerName = t('useStudioStore.capa_activa'), summary = '', forceFull = false, opts = {}) => {
     const { layers, activeLayerId, past } = get();
+    const now = Date.now();
+
+    // A burst of the same change (a slider drag, a colour picker) is ONE undo step: keep the
+    // oldest "before" state and just refresh its time.
+    const last = past[past.length - 1];
+    if (opts.coalesceKey && last?.coalesceKey === opts.coalesceKey && now - last.at < COALESCE_WINDOW_MS) {
+      set({ past: [...past.slice(0, -1), { ...last, at: now }], future: [], isDirty: true });
+      return;
+    }
+
     const active = layers.find((l) => l.id === activeLayerId);
-    const snapshot: HistorySnapshot =
-      forceFull || !active
-        ? makeFullSnapshot(layers, activeLayerId, actionLabel)
-        : makeLayerFeaturesSnapshot(active, activeLayerId, actionLabel);
-    const nextPast = [...past.slice(-19), snapshot];
+    const propsLayer = opts.propsOfLayer ? layers.find((l) => l.id === opts.propsOfLayer) : undefined;
+    const snapshot: HistorySnapshot = propsLayer
+      ? makeLayerPropsSnapshot(propsLayer, activeLayerId, actionLabel, opts.coalesceKey, now)
+      : forceFull || !active
+        ? makeFullSnapshot(layers, activeLayerId, actionLabel, now)
+        : makeLayerFeaturesSnapshot(active, activeLayerId, actionLabel, now);
     set((state) => ({
-      past: nextPast,
+      past: trimHistory([...past, snapshot]),
       future: [],
       isDirty: true,
       changelog: [
         {
-          id: `chg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          id: `chg-${now}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTimeLabel(),
           action: actionLabel,
           layerName,
@@ -345,7 +460,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           undoable: true,
         },
         ...state.changelog,
-      ],
+      ].slice(0, MAX_CHANGELOG),
     }));
   },
 
@@ -353,64 +468,57 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const { past, future, layers, activeLayerId } = get();
     if (past.length === 0) return;
     const prev = past[past.length - 1];
-    const active = layers.find((l) => l.id === activeLayerId);
-    const currentSnap: HistorySnapshot =
-      prev.kind === 'layer-features' && active && active.id === prev.layerId
-        ? makeLayerFeaturesSnapshot(active, activeLayerId, prev.label)
-        : makeFullSnapshot(layers, activeLayerId, prev.label);
+    // what redo will need to come back: the present state, with the same scope as `prev`
+    const currentSnap = snapshotOfCurrent(prev, layers, activeLayerId);
     set((state) => ({
       layers: applySnapshot(layers, prev),
       activeLayerId: prev.activeLayerId,
       past: past.slice(0, -1),
-      future: [currentSnap, ...future.slice(0, 19)],
+      future: trimHistory([currentSnap, ...future]).slice(0, 50),
       selectedFeatureIds: [],
       filteredFeatureIds: null,
       isDirty: true,
       changelog: [
         {
-          id: `chg-undo-${Date.now()}`,
+          id: `chg-undo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTimeLabel(),
-          action: `Deshacer: ${prev.label}`,
-          layerName: 'Historial',
-          summary: 'Se revirtió el estado anterior.',
+          action: t('store.deshacer_label', { label: prev.label }),
+          layerName: t('useStudioStore.historial'),
+          summary: t('useStudioStore.se_revirtio_el_estado_anterior'),
           undoable: false,
         },
         ...state.changelog,
-      ],
+      ].slice(0, MAX_CHANGELOG),
     }));
-    get().addToast({ type: 'info', title: `Deshecho: ${prev.label}` });
+    get().addToast({ type: 'info', title: t('store.deshecho_label', { label: prev.label }) });
   },
 
   redo: () => {
     const { past, future, layers, activeLayerId } = get();
     if (future.length === 0) return;
     const next = future[0];
-    const active = layers.find((l) => l.id === activeLayerId);
-    const currentSnap: HistorySnapshot =
-      next.kind === 'layer-features' && active && active.id === next.layerId
-        ? makeLayerFeaturesSnapshot(active, activeLayerId, next.label)
-        : makeFullSnapshot(layers, activeLayerId, next.label);
+    const currentSnap = snapshotOfCurrent(next, layers, activeLayerId);
     set((state) => ({
       layers: applySnapshot(layers, next),
       activeLayerId: next.activeLayerId,
-      past: [...past.slice(-19), currentSnap],
+      past: trimHistory([...past, currentSnap]),
       future: future.slice(1),
       selectedFeatureIds: [],
       filteredFeatureIds: null,
       isDirty: true,
       changelog: [
         {
-          id: `chg-redo-${Date.now()}`,
+          id: `chg-redo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTimeLabel(),
-          action: `Rehacer: ${next.label}`,
-          layerName: 'Historial',
-          summary: 'Se reaplicó el cambio.',
+          action: t('store.rehacer_label', { label: next.label }),
+          layerName: t('useStudioStore.historial'),
+          summary: t('useStudioStore.se_reaplico_el_cambio'),
           undoable: true,
         },
         ...state.changelog,
-      ],
+      ].slice(0, MAX_CHANGELOG),
     }));
-    get().addToast({ type: 'info', title: `Rehecho: ${next.label}` });
+    get().addToast({ type: 'info', title: t('store.rehecho_label', { label: next.label }) });
   },
 
   setActiveLayer: (id) => {
@@ -428,10 +536,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   addEmptyLayer: (name) => {
     const count = get().layers.length;
-    const layerName = name?.trim() || `Nueva_Capa_${count + 1}`;
-    get().pushHistory('Crear capa', layerName, `Capa vacía "${layerName}" añadida.`, true);
+    const layerName = name?.trim() || t('store.nueva_capa_n', { n: count + 1 });
+    get().pushHistory(t('useStudioStore.crear_capa'), layerName, t('useStudioStore.capa_vacia_anadida', { layerName }), true);
     const newLayer: GeoLayer = {
-      id: `layer-${Date.now()}`,
+      id: newLayerId(),
       name: layerName,
       visible: true,
       locked: false,
@@ -447,19 +555,34 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       activeLayerId: newLayer.id,
       selectedFeatureIds: [],
     }));
-    get().addToast({ type: 'success', title: `Capa "${layerName}" creada` });
+    get().addToast({ type: 'success', title: t('store.capa_creada', { name: layerName }) });
   },
 
   importLayers: (newLayers) => {
     if (newLayers.length === 0) return;
     get().pushHistory(
-      'Importar capas',
+      t('useStudioStore.importar_capas'),
       newLayers.map((l) => l.name).join(', '),
-      `${newLayers.length} archivo(s) importado(s).`,
-      true
+      t('store.archivos_importados', { count: newLayers.length }),
+      true,
     );
+    // Surface import warnings (assumed/unsupported CRS...) once, then drop them from the layer
+    for (const l of newLayers) {
+      for (const w of l.importWarnings ?? []) {
+        get().addToast({ type: 'warning', title: t('useStudioStore.crs_de', { name: l.name }), message: w });
+        get().addOperationLog({
+          category: 'import',
+          title: t('useStudioStore.aviso_de_importacion', { name: l.name }),
+          detail: w,
+          status: 'warning',
+        });
+      }
+    }
+    const needsCrs = newLayers.filter((l) => l.crsNeedsConfirmation).map((l) => l.id);
+    const cleanLayers = newLayers.map(({ importWarnings: _w, crsNeedsConfirmation: _c, ...rest }) => rest as GeoLayer);
     set((state) => ({
-      layers: [...newLayers, ...state.layers],
+      ...(needsCrs.length > 0 ? { crsPromptQueue: needsCrs, activeModal: 'crs-select' as ModalType } : {}),
+      layers: [...cleanLayers, ...state.layers],
       activeLayerId: newLayers[0].id,
       selectedFeatureIds: [],
       filteredFeatureIds: null,
@@ -468,15 +591,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const totalRecords = newLayers.reduce((s, l) => s + l.features.length, 0);
     get().addOperationLog({
       category: 'import',
-      title: `Importación de ${newLayers.length} capa(s)`,
-      detail: `${totalRecords} registros cargados correctamente.`,
+      title: t('useStudioStore.importacion_de_capa_s', { newLayersCount: newLayers.length }),
+      detail: t('store.registros_cargados', { count: totalRecords }),
       status: 'success',
       affectedRecords: totalRecords,
     });
     get().addToast({
       type: 'success',
-      title: `${newLayers.length} capa(s) importada(s)`,
-      message: `${totalRecords} geometrías añadidas al proyecto.`,
+      title: t('store.capas_importadas', { count: newLayers.length }),
+      message: t('useStudioStore.geometrias_anadidas_al_proyecto', { totalRecords }),
     });
   },
 
@@ -484,10 +607,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const target = get().layers.find((l) => l.id === id);
     if (!target) return;
     const copyName = `${target.name}_copia`;
-    get().pushHistory('Duplicar capa', copyName, `Copia de "${target.name}".`, true);
+    get().pushHistory(t('common.duplicar_capa'), copyName, t('useStudioStore.copia_de', { name: target.name }), true);
     const cloned: GeoLayer = {
       ...JSON.parse(JSON.stringify(target)),
-      id: `layer-${Date.now()}`,
+      id: newLayerId(),
       name: copyName,
       color: LAYER_PALETTE[(get().layers.length + 1) % LAYER_PALETTE.length],
       createdAt: new Date().toISOString(),
@@ -496,7 +619,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       layers: [cloned, ...state.layers],
       activeLayerId: cloned.id,
     }));
-    get().addToast({ type: 'success', title: `Capa duplicada como "${copyName}"` });
+    get().addToast({ type: 'success', title: t('useStudioStore.capa_duplicada_como', { copyName }) });
   },
 
   renameLayer: (id, name) => {
@@ -504,7 +627,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (!trimmed) return;
     const prev = get().layers.find((l) => l.id === id);
     if (!prev || prev.name === trimmed) return;
-    get().pushHistory('Renombrar capa', trimmed, `"${prev.name}" → "${trimmed}"`);
+    get().pushHistory(t('useStudioStore.renombrar_capa'), trimmed, `"${prev.name}" → "${trimmed}"`, false, { propsOfLayer: id });
     set((state) => ({
       layers: state.layers.map((l) => (l.id === id ? { ...l, name: trimmed } : l)),
     }));
@@ -514,7 +637,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const target = get().layers.find((l) => l.id === id);
     if (!target) return;
     const performDelete = () => {
-      get().pushHistory('Eliminar capa', target.name, `Capa "${target.name}" eliminada.`, true);
+      get().pushHistory(t('common.eliminar_capa'), target.name, t('store.capa_eliminada_punto', { name: target.name }), true);
       set((state) => {
         const remaining = state.layers.filter((l) => l.id !== id);
         return {
@@ -524,14 +647,14 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           filteredFeatureIds: null,
         };
       });
-      get().addToast({ type: 'warning', title: `Capa "${target.name}" eliminada` });
+      get().addToast({ type: 'warning', title: t('store.capa_eliminada', { name: target.name }) });
     };
 
     if (get().preferences.confirmDestructive) {
       get().requestConfirm({
-        title: 'Eliminar capa',
-        message: `¿Seguro que deseas eliminar la capa "${target.name}" (${target.features.length} registros)? Esta acción se puede deshacer.`,
-        confirmLabel: 'Eliminar capa',
+        title: t('common.eliminar_capa'),
+        message: t('useStudioStore.seguro_que_deseas_eliminar_la', { name: target.name, featuresCount: target.features.length }),
+        confirmLabel: t('common.eliminar_capa'),
         destructive: true,
         onConfirm: performDelete,
       });
@@ -550,29 +673,67 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       layers: state.layers.map((l) => (l.id === id ? { ...l, locked: !l.locked } : l)),
     })),
 
-  setLayerColor: (id, color) =>
-    set((state) => ({
-      layers: state.layers.map((l) => (l.id === id ? { ...l, color } : l)),
-      isDirty: true,
-    })),
+  setLayerColor: (id, color) => {
+    const layer = get().layers.find((l) => l.id === id);
+    if (!layer || layer.color === color) return;
+    get().pushHistory(
+      t('useStudioStore.cambiar_color'),
+      layer.name,
+      t('useStudioStore.color_de', { name: layer.name, color: layer.color, color2: color }),
+      false,
+      {
+        propsOfLayer: id,
+        coalesceKey: `color:${id}`,
+      },
+    );
+    set((state) => ({ layers: state.layers.map((l) => (l.id === id ? { ...l, color } : l)) }));
+  },
 
-  setLayerOpacity: (id, opacity) =>
-    set((state) => ({
-      layers: state.layers.map((l) => (l.id === id ? { ...l, opacity } : l)),
-      isDirty: true,
-    })),
+  setLayerOpacity: (id, opacity) => {
+    const layer = get().layers.find((l) => l.id === id);
+    if (!layer || layer.opacity === opacity) return;
+    get().pushHistory(
+      t('useStudioStore.cambiar_opacidad'),
+      layer.name,
+      t('useStudioStore.opacidad_de', { name: layer.name, value: Math.round(opacity * 100) }),
+      false,
+      {
+        propsOfLayer: id,
+        coalesceKey: `opacity:${id}`,
+      },
+    );
+    set((state) => ({ layers: state.layers.map((l) => (l.id === id ? { ...l, opacity } : l)) }));
+  },
 
-  setLayerStyle: (id, style) =>
-    set((state) => ({
-      layers: state.layers.map((l) => (l.id === id ? { ...l, style } : l)),
-      isDirty: true,
-    })),
+  setLayerStyle: (id, style) => {
+    const layer = get().layers.find((l) => l.id === id);
+    if (!layer || layer.style === style) return;
+    get().pushHistory(
+      t('useStudioStore.cambiar_simbologia'),
+      layer.name,
+      t('useStudioStore.simbologia_de_modificada', { name: layer.name }),
+      false,
+      {
+        propsOfLayer: id,
+        coalesceKey: `style:${id}`,
+      },
+    );
+    set((state) => ({ layers: state.layers.map((l) => (l.id === id ? { ...l, style } : l)) }));
+  },
 
-  updateLayerCrs: (id, crs) =>
+  updateLayerCrs: (id, crs, opts = {}) => {
+    const layer = get().layers.find((l) => l.id === id);
+    if (!layer || layer.crs === crs) return;
+    if (opts.recordHistory !== false) {
+      get().pushHistory(t('store.definir_crs'), layer.name, t('useStudioStore.solo_la_etiqueta', { crs: layer.crs, crs2: crs }), false, {
+        propsOfLayer: id,
+      });
+    }
     set((state) => ({
       layers: state.layers.map((l) => (l.id === id ? { ...l, crs } : l)),
       isDirty: true,
-    })),
+    }));
+  },
 
   moveLayerOrder: (id, direction) =>
     set((state) => {
@@ -597,9 +758,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
       const exists = state.selectedFeatureIds.includes(id);
       return {
-        selectedFeatureIds: exists
-          ? state.selectedFeatureIds.filter((x) => x !== id)
-          : [...state.selectedFeatureIds, id],
+        selectedFeatureIds: exists ? state.selectedFeatureIds.filter((x) => x !== id) : [...state.selectedFeatureIds, id],
       };
     }),
 
@@ -609,29 +768,30 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const layer = get().layers.find((l) => l.id === get().activeLayerId);
     if (!layer) return;
     const current = new Set(get().selectedFeatureIds);
-    const inverted = layer.features
-      .map((f, idx) => getFeatureKey(f, idx))
-      .filter((k) => !current.has(k));
+    const inverted = layer.features.map((f, idx) => getFeatureKey(f, idx)).filter((k) => !current.has(k));
     set({ selectedFeatureIds: inverted });
     get().addToast({
       type: 'info',
-      title: 'Selección invertida',
-      message: `${inverted.length} registro(s) seleccionado(s).`,
+      title: t('useStudioStore.seleccion_invertida'),
+      message: t('store.registros_seleccionados', { count: inverted.length }),
     });
   },
 
   setInspectedFeatureKey: (key) => set({ inspectedFeatureKey: key }),
 
-  setFilterResult: (expression, matchingIds) =>
-    set({ filterExpression: expression, filteredFeatureIds: matchingIds }),
+  setFilterResult: (expression, matchingIds) => set({ filterExpression: expression, filteredFeatureIds: matchingIds }),
 
   updateFeatureProperty: (featureKey, field, value) => {
     const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
     if (!activeLayer || activeLayer.locked) {
-      get().addToast({ type: 'warning', title: 'La capa activa está bloqueada' });
+      get().addToast({ type: 'warning', title: t('useStudioStore.la_capa_activa_esta_bloqueada') });
       return;
     }
-    get().pushHistory('Editar atributo', activeLayer.name, `Campo "${field}" actualizado en #${featureKey}.`);
+    get().pushHistory(
+      t('useStudioStore.editar_atributo'),
+      activeLayer.name,
+      t('useStudioStore.campo_actualizado_en', { field, featureKey }),
+    );
     set((state) => ({
       layers: state.layers.map((l) => {
         if (l.id !== activeLayer.id) return l;
@@ -655,15 +815,21 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (!activeLayer || selected.size === 0 || activeLayer.locked) return;
 
     get().pushHistory(
-      'Duplicar registros',
+      t('useStudioStore.duplicar_registros'),
       activeLayer.name,
-      `${selected.size} registro(s) duplicado(s).`
+      t('store.registros_duplicados_punto', { count: selected.size }),
     );
 
     const clones: GeoFeature[] = [];
+    // Ids already used in the layer: a duplicate must never collide with them
+    const usedKeys = new Set(activeLayer.features.map((f, idx) => getFeatureKey(f, idx)));
     activeLayer.features.forEach((f, idx) => {
       if (selected.has(getFeatureKey(f, idx))) {
-        const newId = `${getFeatureKey(f, idx)}_copy_${Date.now().toString().slice(-4)}`;
+        const baseKey = getFeatureKey(f, idx);
+        let n = 1;
+        let newId = `${baseKey}_copy_${n}`;
+        while (usedKeys.has(newId)) newId = `${baseKey}_copy_${++n}`;
+        usedKeys.add(newId);
         const cloned = JSON.parse(JSON.stringify(f)) as GeoFeature;
         cloned.id = newId;
         if (cloned.properties && 'id' in cloned.properties) {
@@ -674,11 +840,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     });
 
     set((state) => ({
-      layers: state.layers.map((l) =>
-        l.id === activeLayer.id ? { ...l, features: [...l.features, ...clones] } : l
-      ),
+      layers: state.layers.map((l) => (l.id === activeLayer.id ? { ...l, features: [...l.features, ...clones] } : l)),
     }));
-    get().addToast({ type: 'success', title: `${clones.length} registro(s) duplicado(s)` });
+    get().addToast({ type: 'success', title: t('store.registros_duplicados', { count: clones.length }) });
   },
 
   deleteSelectedFeatures: () => {
@@ -686,15 +850,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const selected = new Set(get().selectedFeatureIds);
     if (!activeLayer || selected.size === 0) return;
     if (activeLayer.locked) {
-      get().addToast({ type: 'warning', title: 'Capa bloqueada', message: 'Desbloquea la capa para eliminar registros.' });
+      get().addToast({ type: 'warning', title: t('common.capa_bloqueada'), message: t('useStudioStore.desbloquea_la_capa_para_eliminar') });
       return;
     }
 
     const doDelete = () => {
       get().pushHistory(
-        'Eliminar seleccionados',
+        t('useStudioStore.eliminar_seleccionados'),
         activeLayer.name,
-        `${selected.size} registro(s) eliminado(s).`
+        t('store.registros_eliminados_punto', { count: selected.size }),
       );
       set((state) => ({
         layers: state.layers.map((l) => {
@@ -711,19 +875,19 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }));
       get().addOperationLog({
         category: 'data',
-        title: 'Eliminación de registros',
-        detail: `${selected.size} registros eliminados de "${activeLayer.name}".`,
+        title: t('useStudioStore.eliminacion_de_registros'),
+        detail: t('useStudioStore.registros_eliminados_de', { size: selected.size, name: activeLayer.name }),
         status: 'success',
         affectedRecords: selected.size,
       });
-      get().addToast({ type: 'success', title: `${selected.size} registro(s) eliminado(s)` });
+      get().addToast({ type: 'success', title: t('store.registros_eliminados', { count: selected.size }) });
     };
 
     if (get().preferences.confirmDestructive) {
       get().requestConfirm({
-        title: 'Eliminar registros seleccionados',
-        message: `Se eliminarán ${selected.size} registro(s) de la capa "${activeLayer.name}".`,
-        confirmLabel: 'Eliminar registros',
+        title: t('useStudioStore.eliminar_registros_seleccionados'),
+        message: t('useStudioStore.se_eliminaran_registro_s_de', { size: selected.size, name: activeLayer.name }),
+        confirmLabel: t('useStudioStore.eliminar_registros'),
         destructive: true,
         onConfirm: doDelete,
       });
@@ -735,7 +899,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   deleteFeatureByKey: (key) => {
     const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
     if (!activeLayer || activeLayer.locked) return;
-    get().pushHistory('Eliminar registro', activeLayer.name, `Registro #${key} eliminado.`);
+    get().pushHistory(t('common.eliminar_registro'), activeLayer.name, t('store.registro_eliminado', { key }));
     set((state) => ({
       layers: state.layers.map((l) => {
         if (l.id !== activeLayer.id) return l;
@@ -754,7 +918,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const activeLayer = get().layers.find((l) => l.id === get().activeLayerId);
     if (!activeLayer) return;
     if (activeLayer.locked) {
-      get().addToast({ type: 'warning', title: 'Capa bloqueada', message: 'Desbloquea la capa antes de aplicar cambios.' });
+      get().addToast({ type: 'warning', title: t('common.capa_bloqueada'), message: t('useStudioStore.desbloquea_la_capa_antes_de') });
       return;
     }
     get().pushHistory(actionLabel, activeLayer.name, summary);
@@ -766,7 +930,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
               features,
               geometryType: geospatialService.inferGeometryCategory(features),
             }
-          : l
+          : l,
       ),
       selectedFeatureIds: [],
     }));
@@ -777,10 +941,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setShowBasemap: (showBasemap) => set({ showBasemap }),
   setCursorCoords: (cursorCoords) => set({ cursorCoords }),
   setMapView: (mapCenter, mapZoom) => set({ mapCenter, mapZoom }),
-  triggerFitBounds: (mode: 'active' | 'all' = 'all') =>
-    set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1, fitBoundsMode: mode })),
-  triggerZoomDelta: (delta) =>
-    set((s) => ({ zoomStepDelta: { delta, tick: s.zoomStepDelta.tick + 1 } })),
+  triggerFitBounds: (mode: 'active' | 'all' = 'all') => set((s) => ({ fitBoundsTick: s.fitBoundsTick + 1, fitBoundsMode: mode })),
+  triggerZoomDelta: (delta) => set((s) => ({ zoomStepDelta: { delta, tick: s.zoomStepDelta.tick + 1 } })),
 
   setSimplificationConfig: (patch) =>
     set((state) => ({
@@ -849,10 +1011,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     get().addOperationLog({
       category: 'data',
       title: curr.title,
-      detail: 'Operación cancelada por el usuario.',
+      detail: t('useStudioStore.operacion_cancelada_por_el_usuario'),
       status: 'cancelled',
     });
-    get().addToast({ type: 'warning', title: 'Operación cancelada' });
+    get().addToast({ type: 'warning', title: t('useStudioStore.operacion_cancelada') });
   },
 
   setPanelSize: (panel, size) => {
@@ -871,6 +1033,24 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setActiveBottomTab: (activeBottomTab) => set({ activeBottomTab, bottomPanelOpen: true }),
   setActiveModal: (activeModal) => set({ activeModal }),
 
+  resolveCrsPrompt: (layerId, crs) => {
+    const layer = get().layers.find((l) => l.id === layerId);
+    if (layer && crs && crs !== layer.crs) {
+      const from = layer.crs;
+      get().updateLayerCrs(layerId, crs);
+      set({ activeLayerId: layerId }); // so the fit below zooms to this layer
+      get().triggerFitBounds('active');
+      get().addOperationLog({
+        category: 'layer',
+        title: t('store.crs_confirmado', { name: layer.name }),
+        detail: t('useStudioStore.el_usuario_eligio_el_huso', { from, crs }),
+        status: 'success',
+      });
+    }
+    const rest = get().crsPromptQueue.filter((id) => id !== layerId);
+    set({ crsPromptQueue: rest, activeModal: rest.length > 0 ? 'crs-select' : null });
+  },
+
   requestConfirm: (dialog) => set({ confirmDialog: { ...dialog, isOpen: true } }),
   closeConfirm: () => set({ confirmDialog: null }),
 
@@ -882,8 +1062,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }, 3800);
   },
 
-  removeToast: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  removeToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
 
   updatePreferences: (patch) =>
     set((state) => ({

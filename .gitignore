@@ -61,3 +61,7 @@ temp/
 # OS junk
 ehthumbs.db
 Desktop.ini
+
+# Playwright
+playwright-report/
+test-results/

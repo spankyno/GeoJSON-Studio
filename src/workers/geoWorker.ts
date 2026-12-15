@@ -1,225 +1,116 @@
 /**
- * Geospatial worker: simplification + cleaning off the main thread.
- * Message protocol:
+ * Geospatial worker: runs the SAME code as the main thread (geospatialService) off the UI thread,
+ * so results never depend on whether a layer happened to be processed here or not.
+ *
+ * Protocol:
  *   { id, type: 'simplify', features, config }
  *   { id, type: 'clean', features, operationId, params }
- * Response:
+ *   { id, type: 'buffer', features, crs, distanceM, dissolve }
+ *   { id, type: 'dissolve', features, field }
+ *   { id, type: 'export', groups, options }   -> result: ExportFileData (the file as a transferred ArrayBuffer)
+ * Responses (any number of progress messages, then exactly one final one):
+ *   { id, progress }                      progress in 0..100
  *   { id, ok: true, result } | { id, ok: false, error }
+ *
+ * Only work whose compute time is much larger than the cost of copying the layer into the worker
+ * lives here (simplify, clean, buffer, dissolve, export-to-file). Filter, SQL and the field calculator take
+ * 35-125 ms on 50-100 thousand features, less than the ~0.4-1.2 s that postMessage needs to copy
+ * those features, so they stay on the main thread.
+ *
+ * A running job is cancelled by terminating the worker (see geoWorkerClient.cancelAllWorkerJobs).
  */
+import { geospatialService } from '../services/geospatialService';
+import { bufferFeatures, dissolveFeatures } from '../services/geometryOpsService';
+import { loadClipper } from '../core/geometry/clipper';
+import { buildExportFile, type ExportGroup } from '../core/export/exportJob';
+import { getLocale, setLocale, type Locale } from '../i18n';
+import type { CleaningOperationId, CleaningParams, ExportOptions, GeoFeature, SimplificationConfig } from '../types/gis';
 
-export type WorkerIn =
-  | {
-      id: string;
-      type: 'simplify';
-      features: unknown[];
-      config: {
-        algorithm: 'douglas-peucker' | 'visvalingam-whyatt';
-        tolerance: number;
-        preserveTopology?: boolean;
-        preserveBorders?: boolean;
-      };
-    }
+/** Every message carries the UI language so warnings produced here come back already translated. */
+export type WorkerIn = WorkerJob & { locale?: Locale };
+
+type WorkerJob =
+  | { id: string; type: 'simplify'; features: GeoFeature[]; config: SimplificationConfig; crs?: string }
   | {
       id: string;
       type: 'clean';
-      features: unknown[];
-      operationId: string;
-      params: Record<string, unknown>;
-    };
-
-type Pos = number[];
-
-function perpendicularDistance(pt: Pos, a: Pos, b: Pos): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  if (dx === 0 && dy === 0) return Math.hypot(pt[0] - a[0], pt[1] - a[1]);
-  const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(pt[0] - (a[0] + t * dx), pt[1] - (a[1] + t * dy));
-}
-
-function douglasPeucker(points: Pos[], tolerance: number): Pos[] {
-  if (points.length <= 2 || tolerance <= 0) return points;
-  let maxDist = 0;
-  let index = 0;
-  const end = points.length - 1;
-  for (let i = 1; i < end; i++) {
-    const d = perpendicularDistance(points[i], points[0], points[end]);
-    if (d > maxDist) {
-      maxDist = d;
-      index = i;
+      features: GeoFeature[];
+      operationId: CleaningOperationId;
+      params: CleaningParams;
+      crs?: string;
     }
-  }
-  if (maxDist > tolerance) {
-    const left = douglasPeucker(points.slice(0, index + 1), tolerance);
-    const right = douglasPeucker(points.slice(index), tolerance);
-    return [...left.slice(0, -1), ...right];
-  }
-  return [points[0], points[end]];
-}
+  | { id: string; type: 'buffer'; features: GeoFeature[]; crs: string; distanceM: number; dissolve: boolean }
+  | { id: string; type: 'dissolve'; features: GeoFeature[]; field: string | null }
+  | { id: string; type: 'export'; groups: ExportGroup[]; options: ExportOptions };
 
-function triangleArea(a: Pos, b: Pos, c: Pos): number {
-  return Math.abs((a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1])) / 2);
-}
+export type WorkerOut = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string };
 
-function visvalingamWhyatt(points: Pos[], areaThreshold: number, minPoints: number): Pos[] {
-  if (points.length <= minPoints || areaThreshold <= 0) return points.slice();
-  const pts = points.map((p) => [p[0], p[1]] as Pos);
-  const areas: number[] = new Array(pts.length).fill(Infinity);
-  for (let i = 1; i < pts.length - 1; i++) {
-    areas[i] = triangleArea(pts[i - 1], pts[i], pts[i + 1]);
-  }
-  let remaining = pts.length;
-  while (remaining > minPoints) {
-    let minArea = Infinity;
-    let minIdx = -1;
-    for (let i = 1; i < pts.length - 1; i++) {
-      if (areas[i] < minArea) {
-        minArea = areas[i];
-        minIdx = i;
-      }
-    }
-    if (minIdx < 0 || minArea >= areaThreshold) break;
-    pts.splice(minIdx, 1);
-    areas.splice(minIdx, 1);
-    remaining--;
-    if (minIdx - 1 >= 1 && minIdx - 1 < pts.length - 1) {
-      areas[minIdx - 1] = triangleArea(pts[minIdx - 2], pts[minIdx - 1], pts[minIdx]);
-    }
-    if (minIdx >= 1 && minIdx < pts.length - 1) {
-      areas[minIdx] = triangleArea(pts[minIdx - 1], pts[minIdx], pts[minIdx + 1]);
-    }
-  }
-  return pts;
-}
+/** A progress message (percent 0..100). */
+export type WorkerProgress = { id: string; progress: number };
 
-function simplifyRing(
-  ring: Pos[],
-  tolerance: number,
-  isClosed: boolean,
-  algorithm: 'douglas-peucker' | 'visvalingam-whyatt'
-): Pos[] {
-  const minPts = isClosed ? 4 : 2;
-  if (ring.length <= minPts) return ring;
-  let simplified: Pos[];
-  if (algorithm === 'visvalingam-whyatt') {
-    simplified = visvalingamWhyatt(ring, tolerance * tolerance * 0.5, minPts);
-  } else {
-    simplified = douglasPeucker(ring, tolerance);
-  }
-  if (isClosed && simplified.length < 4) return ring.slice(0, Math.min(4, ring.length));
-  if (isClosed && simplified.length >= 4) {
-    const first = simplified[0];
-    const last = simplified[simplified.length - 1];
-    if (first[0] !== last[0] || first[1] !== last[1]) {
-      simplified = [...simplified, [first[0], first[1]]];
-    }
-  }
-  return simplified;
-}
-
-function simplifyGeometry(geometry: any, config: WorkerIn extends { type: 'simplify' } ? WorkerIn['config'] : never): any {
-  if (!geometry) return null;
-  const algo = config.algorithm;
-  const tol = config.tolerance;
-  switch (geometry.type) {
-    case 'Point':
-    case 'MultiPoint':
-      return geometry;
-    case 'LineString':
-      return { ...geometry, coordinates: simplifyRing(geometry.coordinates, tol, false, algo) };
-    case 'MultiLineString':
-      return {
-        ...geometry,
-        coordinates: geometry.coordinates.map((l: Pos[]) => simplifyRing(l, tol, false, algo)),
-      };
-    case 'Polygon':
-      return {
-        ...geometry,
-        coordinates: geometry.coordinates.map((r: Pos[]) => simplifyRing(r, tol, true, algo)),
-      };
-    case 'MultiPolygon':
-      return {
-        ...geometry,
-        coordinates: geometry.coordinates.map((p: Pos[][]) =>
-          p.map((r: Pos[]) => simplifyRing(r, tol, true, algo))
-        ),
-      };
-    default:
-      return geometry;
-  }
-}
-
-function countVertices(geometry: any): number {
-  if (!geometry?.coordinates) return 0;
-  let n = 0;
-  const visit = (c: unknown): void => {
-    if (!Array.isArray(c)) return;
-    if (typeof c[0] === 'number') {
-      n++;
-      return;
-    }
-    for (const x of c) visit(x);
-  };
-  visit(geometry.coordinates);
-  return n;
-}
-
-self.onmessage = (ev: MessageEvent<WorkerIn>) => {
-  const msg = ev.data;
+/** Pure message handler (exported so it can be unit-tested without a Worker). */
+export function handleWorkerMessage(msg: WorkerIn): WorkerOut {
   try {
     if (msg.type === 'simplify') {
-      const simplifiedFeatures = (msg.features as any[]).map((f) => ({
-        ...f,
-        geometry: simplifyGeometry(f.geometry, msg.config),
-      }));
-      let originalVertices = 0;
-      let simplifiedVertices = 0;
-      for (const f of msg.features as any[]) originalVertices += countVertices(f.geometry);
-      for (const f of simplifiedFeatures) simplifiedVertices += countVertices(f.geometry);
-      const originalBytes = new Blob([JSON.stringify({ type: 'FeatureCollection', features: msg.features })]).size;
-      const estimatedBytes = new Blob([
-        JSON.stringify({ type: 'FeatureCollection', features: simplifiedFeatures }),
-      ]).size;
-      (self as unknown as Worker).postMessage({
-        id: msg.id,
-        ok: true,
-        result: {
-          simplifiedFeatures,
-          metrics: {
-            originalVertices,
-            simplifiedVertices,
-            removedVerticesPercent:
-              originalVertices > 0
-                ? Math.round(((originalVertices - simplifiedVertices) / originalVertices) * 1000) / 10
-                : 0,
-            originalBytes,
-            estimatedBytes,
-            reductionPercent:
-              originalBytes > 0
-                ? Math.round(((originalBytes - estimatedBytes) / originalBytes) * 1000) / 10
-                : 0,
-          },
-        },
-      });
-      return;
+      return { id: msg.id, ok: true, result: geospatialService.previewSimplification(msg.features, msg.config, msg.crs) };
     }
     if (msg.type === 'clean') {
-      // Cleaning stays on main for now (shared service); worker acknowledges passthrough
-      (self as unknown as Worker).postMessage({
-        id: msg.id,
-        ok: true,
-        result: { features: msg.features, passthrough: true },
-      });
-      return;
+      const report = geospatialService.applyCleaningDetailed(msg.features, msg.operationId, msg.params, msg.crs);
+      return { id: msg.id, ok: true, result: report };
     }
-    (self as unknown as Worker).postMessage({ id: (msg as any).id, ok: false, error: 'Unknown message type' });
+    return { id: (msg as { id: string }).id, ok: false, error: 'Unknown message type' };
   } catch (err) {
-    (self as unknown as Worker).postMessage({
-      id: (msg as any).id,
+    return {
+      id: (msg as { id: string }).id,
       ok: false,
       error: err instanceof Error ? err.message : String(err),
-    });
+    };
   }
-};
+}
 
-export {};
+/**
+ * Handler for every message type. `post` receives progress messages (at most one per percent point).
+ * Never rejects: failures come back as `{ ok: false, error }`.
+ */
+export async function handleWorkerMessageAsync(msg: WorkerIn, post: (p: WorkerProgress) => void = () => undefined): Promise<WorkerOut> {
+  const id = (msg as { id: string }).id;
+  let lastPct = -1;
+  const report = (fraction: number): void => {
+    const pct = Math.max(0, Math.min(100, Math.floor(fraction * 100)));
+    if (pct > lastPct) {
+      lastPct = pct;
+      post({ id, progress: pct });
+    }
+  };
+  try {
+    if (msg.locale && msg.locale !== getLocale()) await setLocale(msg.locale);
+    if (msg.type === 'export') {
+      return { id, ok: true, result: buildExportFile(msg.groups, msg.options, report) };
+    }
+    await loadClipper(); // unions (dissolve, slivers, merged buffers) need it; a no-op after the first message
+    if (msg.type === 'buffer') {
+      const result = await bufferFeatures(msg.features, msg.crs, {
+        distanceM: msg.distanceM,
+        dissolve: msg.dissolve,
+        onProgress: report,
+      });
+      return { id, ok: true, result };
+    }
+    if (msg.type === 'dissolve') {
+      return { id, ok: true, result: dissolveFeatures(msg.features, msg.field, report) };
+    }
+    return handleWorkerMessage(msg);
+  } catch (err) {
+    return { id, ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+if (typeof self !== 'undefined' && typeof (self as { postMessage?: unknown }).postMessage === 'function' && typeof window === 'undefined') {
+  self.onmessage = (ev: MessageEvent<WorkerIn>) => {
+    void handleWorkerMessageAsync(ev.data, (p) => (self as unknown as Worker).postMessage(p)).then((out) => {
+      // an exported file travels as a transferred ArrayBuffer: moved, not copied
+      const buf = out.ok ? (out.result as { buffer?: unknown } | null)?.buffer : undefined;
+      (self as unknown as Worker).postMessage(out, buf instanceof ArrayBuffer ? [buf] : []);
+    });
+  };
+}

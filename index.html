@@ -2,21 +2,42 @@
 <html lang="es" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GeoJSON Studio — Editor y Procesador Geoespacial</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- Ownership verification: Google Search Console -->
+    <meta name="google-site-verification" content="fK2gZcSYwHHPqDFWdIB5WD1eVONqa6kwIFqkRDRyX4g" />
+
+    <title>GeoJSON Studio — Editor y simplificador GeoJSON online</title>
     <meta
       name="description"
-      content="Visualiza, edita atributos, simplifica geometrías, limpia topologías y consulta datos geoespaciales con GeoJSON Studio en el navegador."
+      content="Editor GeoJSON gratuito en tu navegador: simplifica, limpia topologías, consulta con SQL y exporta a TopoJSON, KML, GPX, CSV o SVG. Tus datos no se suben."
     />
+    <link rel="canonical" href="https://geojson-studio.pages.dev/" />
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+    <meta name="author" content="Aitor Sánchez Gutiérrez" />
+    <meta name="application-name" content="GeoJSON Studio" />
+
+    <!-- Browser UI -->
+    <meta name="theme-color" content="#111317" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph / Twitter -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="GeoJSON Studio" />
-    <meta property="og:title" content="GeoJSON Studio — Editor y Procesador Geoespacial" />
+    <meta property="og:title" content="GeoJSON Studio — Editor y simplificador GeoJSON online" />
     <meta
       property="og:description"
-      content="Visualiza, edita atributos, simplifica geometrías, limpia topologías y consulta datos geoespaciales con GeoJSON Studio en el navegador."
+      content="Editor GeoJSON gratuito en tu navegador: simplifica, limpia topologías, consulta con SQL y exporta a TopoJSON, KML, GPX, CSV o SVG. Tus datos no se suben."
     />
-    <meta property="og:image" content="/og-image.png" />
-    <meta property="og:image:type" content="image/png" />
+    <meta property="og:url" content="https://geojson-studio.pages.dev/" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:image" content="https://geojson-studio.pages.dev/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -24,25 +45,41 @@
       content="GeoJSON Studio — Entorno GIS profesional para visualizar, limpiar y transformar archivos GeoJSON"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="GeoJSON Studio — Editor y Procesador Geoespacial" />
+    <meta name="twitter:title" content="GeoJSON Studio — Editor y simplificador GeoJSON online" />
     <meta
       name="twitter:description"
-      content="Visualiza, edita atributos, simplifica geometrías, limpia topologías y consulta datos geoespaciales con GeoJSON Studio en el navegador."
+      content="Editor GeoJSON gratuito en tu navegador: simplifica, limpia topologías, consulta con SQL y exporta a TopoJSON, KML, GPX, CSV o SVG. Tus datos no se suben."
     />
-    <meta name="twitter:image" content="/og-image.png" />
+    <meta name="twitter:image" content="https://geojson-studio.pages.dev/og-image.jpg" />
     <meta
       name="twitter:image:alt"
       content="GeoJSON Studio — Entorno GIS profesional para visualizar, limpiar y transformar archivos GeoJSON"
     />
+
+    <!-- Structured data -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "GeoJSON Studio",
         "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "GIS",
         "operatingSystem": "All",
-        "image": "/og-image.png",
-        "description": "Herramienta web profesional GIS para visualizar, editar atributos, limpiar topologías, simplificar geometrías, consultar con SQL y exportar archivos GeoJSON.",
+        "browserRequirements": "Requires JavaScript",
+        "inLanguage": ["es", "en"],
+        "isAccessibleForFree": true,
+        "image": "https://geojson-studio.pages.dev/og-image.jpg",
+        "url": "https://geojson-studio.pages.dev/",
+        "description": "Herramienta web profesional GIS para visualizar, editar atributos, limpiar topologías, simplificar geometrías, consultar con SQL y exportar archivos GeoJSON. Funciona íntegramente en el navegador.",
+        "featureList": [
+          "Importación de GeoJSON, TopoJSON, CSV, KML y GPX",
+          "Simplificación Douglas-Peucker y Visvalingam-Whyatt con topología compartida",
+          "Limpieza de geometrías, buffer y disolución de polígonos",
+          "Consultas SQL y filtros por expresión",
+          "Reproyección entre sistemas de referencia (WGS 84, ETRS89, UTM, Web Mercator)",
+          "Exportación a GeoJSON RFC 7946, TopoJSON, CSV, KML, GPX, SVG, PNG y JPG",
+          "Deshacer y rehacer; interfaz en español e inglés"
+        ],
         "author": {
           "@type": "Person",
           "name": "Aitor Sánchez Gutiérrez",
@@ -55,12 +92,137 @@
         }
       }
     </script>
+
+    <!-- Fonts: the stylesheet must not block the first paint (display=swap shows text with a system font meanwhile) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      data-font-swap
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+
+    <!-- Default map basemap: resolve its host early (cheap; no connection is opened until it is needed) -->
+    <link rel="dns-prefetch" href="https://tile.openstreetmap.org" />
+
+    <!-- First paint: a tiny inline shell, so the page is not blank while the app bundle and language pack download -->
+    <style>
+      #boot {
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #111317;
+        color: #a1a1aa;
+        font:
+          500 14px/1.4 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      #boot .mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #007aff, #14b8a6);
+        display: grid;
+        place-items: center;
+      }
+      #boot .name {
+        color: #f4f4f5;
+        font-weight: 600;
+        font-size: 18px;
+        letter-spacing: -0.01em;
+      }
+      /* Text for search engines and screen readers that stays in the page once the app is mounted */
+      .seo-content {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+    </style>
+
+    <!-- Analytics (owner's dashboard). Production only: vite.config.ts removes this block from the dev server. -->
+    <!-- tracker:start -->
+    <script
+      src="https://aitors-hub-dashboard.asanchezgu.workers.dev/tracker.js"
+      data-app="geojson-studio"
+      data-key="ak_9629520befd74965aa88912a7a0ba6e0"
+      fetchpriority="low"
+      async
+    ></script>
+    <!-- tracker:end -->
   </head>
-  <body class="bg-zinc-50 text-zinc-900 dark:bg-[#111317] dark:text-zinc-100 antialiased selection:bg-[#007AFF]/30 selection:text-white overflow-hidden">
-    <div id="root"></div>
+  <body
+    class="bg-zinc-50 text-zinc-900 dark:bg-[#111317] dark:text-zinc-100 antialiased selection:bg-[#007AFF]/30 selection:text-white overflow-hidden"
+  >
+    <div class="seo-content" lang="es">
+      <h1>GeoJSON Studio: editor y simplificador GeoJSON online</h1>
+      <p>
+        GeoJSON Studio es un editor geoespacial gratuito que funciona íntegramente en el navegador: tus archivos no se suben a ningún
+        servidor.
+      </p>
+      <h2>Qué puedes hacer</h2>
+      <ul>
+        <li>Abrir archivos GeoJSON, TopoJSON, CSV (con lon/lat o WKT), KML y GPX.</li>
+        <li>
+          Simplificar geometrías con Douglas-Peucker o Visvalingam-Whyatt, con modo topológico que conserva los bordes compartidos entre
+          polígonos vecinos.
+        </li>
+        <li>Limpiar geometrías, calcular buffers en metros y disolver polígonos por campo.</li>
+        <li>Editar la tabla de atributos, calcular campos y consultar los datos con SQL o expresiones.</li>
+        <li>Reproyectar entre WGS 84, ETRS89, UTM y Web Mercator, con selector de huso UTM al importar.</li>
+        <li>Exportar a GeoJSON (RFC 7946), TopoJSON, CSV, KML, GPX, SVG, PNG y JPG.</li>
+        <li>Deshacer y rehacer cualquier cambio; interfaz en español e inglés.</li>
+      </ul>
+    </div>
+    <noscript>
+      <p style="padding: 24px; font-family: system-ui, sans-serif">
+        GeoJSON Studio necesita JavaScript para funcionar. Actívalo en tu navegador para usar el editor.
+      </p>
+    </noscript>
+    <div id="root">
+      <div id="boot" role="status" aria-live="polite">
+        <div class="mark" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            width="26"
+            height="26"
+            fill="none"
+            stroke="#fff"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+            <line x1="9" y1="3" x2="9" y2="18" />
+            <line x1="15" y1="6" x2="15" y2="21" />
+          </svg>
+        </div>
+        <div class="name">GeoJSON Studio</div>
+        <div>Cargando…</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

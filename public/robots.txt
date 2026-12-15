@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://geojson-studio.pages.dev/sitemap.xml

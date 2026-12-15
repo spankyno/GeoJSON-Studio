@@ -24,8 +24,7 @@ export function MapLegend() {
       return style.colors.map((color, i) => {
         const lo = style.breaks![i];
         const hi = style.breaks![i + 1];
-        const fmt = (n: number) =>
-          Number.isFinite(n) ? (Math.abs(n) >= 1000 ? n.toFixed(0) : n.toFixed(2)) : String(n);
+        const fmt = (n: number) => (Number.isFinite(n) ? (Math.abs(n) >= 1000 ? n.toFixed(0) : n.toFixed(2)) : String(n));
         return {
           label: `${fmt(lo)} – ${fmt(hi ?? lo)}`,
           color,
@@ -48,10 +47,7 @@ export function MapLegend() {
       <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
         {items.map((it) => (
           <div key={it.label + it.color} className="flex items-center gap-2">
-            <span
-              className="w-3 h-3 rounded-sm border border-black/10 shrink-0"
-              style={{ background: it.color }}
-            />
+            <span className="w-3 h-3 rounded-sm border border-black/10 shrink-0" style={{ background: it.color }} />
             <span className="truncate text-zinc-600 dark:text-zinc-300 font-mono">{it.label}</span>
           </div>
         ))}

@@ -50,9 +50,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     >
       {items.map((item) => (
         <div key={item.id}>
-          {item.dividerBefore && (
-            <div className="my-1 border-t border-zinc-200 dark:border-white/[0.08]" />
-          )}
+          {item.dividerBefore && <div className="my-1 border-t border-zinc-200 dark:border-white/[0.08]" />}
           <button
             type="button"
             disabled={item.disabled}
@@ -75,11 +73,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
               {item.icon}
               <span>{item.label}</span>
             </span>
-            {item.shortcut && (
-              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">
-                {item.shortcut}
-              </span>
-            )}
+            {item.shortcut && <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500">{item.shortcut}</span>}
           </button>
         </div>
       ))}

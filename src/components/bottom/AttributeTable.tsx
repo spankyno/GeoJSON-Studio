@@ -1,19 +1,13 @@
 import { useMemo, useRef, useState, useCallback } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Columns3,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Search, Trash2 } from 'lucide-react';
 import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { PropertyValue } from '../../types/gis';
+import { useT } from '../../i18n/react';
+import { compareText } from '../../i18n/format';
 
 export function AttributeTable() {
+  const { t } = useT();
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const selectedFeatureIds = useStudioStore((s) => s.selectedFeatureIds);
@@ -40,20 +34,12 @@ export function AttributeTable() {
   const [scrollTop, setScrollTop] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const ROW_H = 32;
-  const [editingCell, setEditingCell] = useState<{ key: string; col: string; value: string } | null>(
-    null
-  );
+  const [editingCell, setEditingCell] = useState<{ key: string; col: string; value: string } | null>(null);
 
-  const visibleColumns = useMemo(
-    () => allColumns.filter((c) => !hiddenCols.has(c)),
-    [allColumns, hiddenCols]
-  );
+  const visibleColumns = useMemo(() => allColumns.filter((c) => !hiddenCols.has(c)), [allColumns, hiddenCols]);
 
   const selectedSet = useMemo(() => new Set(selectedFeatureIds), [selectedFeatureIds]);
-  const filteredSet = useMemo(
-    () => (filteredFeatureIds ? new Set(filteredFeatureIds) : null),
-    [filteredFeatureIds]
-  );
+  const filteredSet = useMemo(() => (filteredFeatureIds ? new Set(filteredFeatureIds) : null), [filteredFeatureIds]);
 
   const processedRows = useMemo(() => {
     if (!activeLayer) return [];
@@ -76,8 +62,8 @@ export function AttributeTable() {
         Object.values(item.feature.properties ?? {}).some((v) =>
           String(v ?? '')
             .toLowerCase()
-            .includes(q)
-        )
+            .includes(q),
+        ),
       );
     }
 
@@ -92,9 +78,7 @@ export function AttributeTable() {
         if (typeof av === 'number' && typeof bv === 'number') {
           return dir === 'asc' ? av - bv : bv - av;
         }
-        return dir === 'asc'
-          ? String(av).localeCompare(String(bv))
-          : String(bv).localeCompare(String(av));
+        return dir === 'asc' ? compareText(av, bv) : compareText(bv, av);
       });
     }
 
@@ -106,11 +90,10 @@ export function AttributeTable() {
     if (bodyRef.current) setScrollTop(bodyRef.current.scrollTop);
   }, []);
 
-
   if (!activeLayer) {
     return (
       <div className="h-full flex items-center justify-center text-xs text-zinc-400">
-        Selecciona una capa para visualizar su tabla de atributos.
+        {t('attributeTable.selecciona_una_capa_para_visualizar')}
       </div>
     );
   }
@@ -118,9 +101,7 @@ export function AttributeTable() {
   const pageSize = preferences.tablePageSize || 25;
   const totalPages = Math.max(1, Math.ceil(processedRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pageRows = useVirtual
-    ? processedRows
-    : processedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pageRows = useVirtual ? processedRows : processedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
   const viewportH = 360;
   const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - 5) : 0;
   const visibleCount = useVirtual ? Math.ceil(viewportH / ROW_H) + 10 : pageRows.length;
@@ -128,7 +109,6 @@ export function AttributeTable() {
   const windowRows = useVirtual ? pageRows.slice(startIdx, endIdx) : pageRows;
   const topPad = useVirtual ? startIdx * ROW_H : 0;
   const bottomPad = useVirtual ? Math.max(0, (pageRows.length - endIdx) * ROW_H) : 0;
-
 
   const toggleSort = (col: string) => {
     setSortConfig((prev) => {
@@ -165,8 +145,7 @@ export function AttributeTable() {
     setEditingCell(null);
   };
 
-  const allOnPageSelected =
-    pageRows.length > 0 && pageRows.every((r) => selectedSet.has(r.key));
+  const allOnPageSelected = pageRows.length > 0 && pageRows.every((r) => selectedSet.has(r.key));
 
   return (
     <div className="h-full flex flex-col text-xs">
@@ -182,7 +161,7 @@ export function AttributeTable() {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Buscar en atributos..."
+              placeholder={t('attributeTable.buscar_en_atributos')}
               className="pl-7 pr-2.5 py-1 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] text-xs outline-none focus:border-sky-500 w-48 sm:w-60"
             />
           </div>
@@ -199,7 +178,7 @@ export function AttributeTable() {
                 : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.05]'
             }`}
           >
-            Solo seleccionados
+            {t('attributeTable.solo_seleccionados')}
           </button>
 
           {selectedFeatureIds.length > 0 && !activeLayer.locked && (
@@ -209,14 +188,15 @@ export function AttributeTable() {
               className="flex items-center gap-1 px-2 py-1 rounded border border-rose-500/30 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-[11px] font-medium whitespace-nowrap"
             >
               <Trash2 className="w-3 h-3" />
-              <span>Eliminar ({selectedFeatureIds.length})</span>
+              <span>{t('attributeTable.eliminar_n', { count: selectedFeatureIds.length })}</span>
             </button>
           )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums hidden sm:inline">
-            {processedRows.length} registros{useVirtual ? " · virtual" : ""}
+            {t('attributeTable.n_registros', { count: processedRows.length })}
+            {useVirtual ? t('attributeTable.virtual_suffix') : ''}
           </span>
 
           {/* Columns Visibility Popover */}
@@ -227,7 +207,7 @@ export function AttributeTable() {
               className="flex items-center gap-1 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.05] text-[11px]"
             >
               <Columns3 className="w-3.5 h-3.5" />
-              <span>Columnas</span>
+              <span>{t('attributeTable.columnas')}</span>
             </button>
 
             {colMenuOpen && (
@@ -258,7 +238,9 @@ export function AttributeTable() {
           </div>
 
           {/* Pagination (hidden in virtual mode) */}
-          <div className={`flex items-center gap-1 text-[11px] font-mono tabular-nums ${useVirtual ? 'opacity-40 pointer-events-none' : ''}`}>
+          <div
+            className={`flex items-center gap-1 text-[11px] font-mono tabular-nums ${useVirtual ? 'opacity-40 pointer-events-none' : ''}`}
+          >
             <button
               type="button"
               disabled={safePage <= 1}
@@ -283,15 +265,9 @@ export function AttributeTable() {
       </div>
 
       {/* Table Scroll Container */}
-      <div
-        className="flex-1 overflow-auto bg-white dark:bg-[#12151b]"
-        ref={bodyRef}
-        onScroll={useVirtual ? onBodyScroll : undefined}
-      >
+      <div className="flex-1 overflow-auto bg-white dark:bg-[#12151b]" ref={bodyRef} onScroll={useVirtual ? onBodyScroll : undefined}>
         {pageRows.length === 0 ? (
-          <div className="py-10 text-center text-xs text-zinc-400">
-            No hay registros que coincidan con el criterio actual.
-          </div>
+          <div className="py-10 text-center text-xs text-zinc-400">{t('attributeTable.no_hay_registros_que_coincidan')}</div>
         ) : (
           <table className="w-full border-collapse text-left">
             <thead className="sticky top-0 z-10 bg-zinc-100 dark:bg-[#1a1e26] border-b border-zinc-200 dark:border-white/[0.08] text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
@@ -302,9 +278,7 @@ export function AttributeTable() {
                     checked={allOnPageSelected}
                     onChange={(e) => {
                       if (e.target.checked) {
-                        const merged = Array.from(
-                          new Set([...selectedFeatureIds, ...pageRows.map((r) => r.key)])
-                        );
+                        const merged = Array.from(new Set([...selectedFeatureIds, ...pageRows.map((r) => r.key)]));
                         setSelectedFeatureIds(merged);
                       } else {
                         const pageSet = new Set(pageRows.map((r) => r.key));
@@ -312,11 +286,11 @@ export function AttributeTable() {
                       }
                     }}
                     className="accent-sky-500"
-                    title="Seleccionar todos en esta página"
+                    title={t('attributeTable.seleccionar_todos_en_esta_pagina')}
                   />
                 </th>
                 <th className="w-24 px-2.5 py-2 border-r border-zinc-200/70 dark:border-white/[0.06] whitespace-nowrap">
-                  Geometría
+                  {t('common.geometria')}
                 </th>
                 {visibleColumns.map((col) => {
                   const width = colWidths[col] ?? 135;
@@ -350,12 +324,12 @@ export function AttributeTable() {
                           startResizeColumn(col, e.clientX);
                         }}
                         className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sky-500/60"
-                        title="Arrastrar para ajustar ancho"
+                        title={t('attributeTable.arrastrar_para_ajustar_ancho')}
                       />
                     </th>
                   );
                 })}
-                <th className="w-10 px-2 py-2 text-center">Acción</th>
+                <th className="w-10 px-2 py-2 text-center">{t('attributeTable.accion')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-white/[0.05] text-[11px]">
@@ -374,9 +348,7 @@ export function AttributeTable() {
                       setInspectedFeatureKey(key);
                     }}
                     className={`cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-sky-500/12 dark:bg-sky-500/15'
-                        : 'hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
+                      isSelected ? 'bg-sky-500/12 dark:bg-sky-500/15' : 'hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
                     }`}
                   >
                     <td
@@ -395,8 +367,7 @@ export function AttributeTable() {
                     </td>
                     {visibleColumns.map((col) => {
                       const val = feature.properties?.[col];
-                      const isEditing =
-                        editingCell?.key === key && editingCell?.col === col;
+                      const isEditing = editingCell?.key === key && editingCell?.col === col;
                       const isNumeric = typeof val === 'number';
                       return (
                         <td
@@ -410,7 +381,7 @@ export function AttributeTable() {
                               value: val === null || val === undefined ? '' : String(val),
                             });
                           }}
-                          title="Doble clic para editar valor"
+                          title={t('attributeTable.doble_clic_para_editar_valor')}
                           className={`px-2.5 py-1.5 border-r border-zinc-100 dark:border-white/[0.04] font-mono tabular-nums truncate max-w-[260px] ${
                             isNumeric ? 'text-right' : 'text-left'
                           }`}
@@ -420,9 +391,7 @@ export function AttributeTable() {
                               autoFocus
                               value={editingCell.value}
                               onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                setEditingCell({ ...editingCell, value: e.target.value })
-                              }
+                              onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
                               onBlur={commitCellEdit}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') commitCellEdit();
@@ -433,24 +402,19 @@ export function AttributeTable() {
                           ) : val === null || val === undefined ? (
                             <span className="italic text-zinc-400 dark:text-zinc-600">null</span>
                           ) : typeof val === 'boolean' ? (
-                            <span className={val ? 'text-teal-500' : 'text-zinc-400'}>
-                              {String(val)}
-                            </span>
+                            <span className={val ? 'text-teal-500' : 'text-zinc-400'}>{String(val)}</span>
                           ) : (
                             <span className="text-zinc-800 dark:text-zinc-200">{String(val)}</span>
                           )}
                         </td>
                       );
                     })}
-                    <td
-                      className="px-2 py-1.5 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="px-2 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={activeLayer.locked}
                         onClick={() => deleteFeatureByKey(key)}
-                        title="Eliminar registro"
+                        title={t('common.eliminar_registro')}
                         className="p-1 rounded text-zinc-400 hover:text-rose-500 disabled:opacity-30"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

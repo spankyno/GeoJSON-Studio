@@ -16,8 +16,10 @@ import {
 } from 'lucide-react';
 import { fileService } from '../../services/fileService';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
 
 export function TopBar() {
+  const { t } = useT();
   const projectName = useStudioStore((s) => s.projectName);
   const isDirty = useStudioStore((s) => s.isDirty);
   const theme = useStudioStore((s) => s.theme);
@@ -50,8 +52,8 @@ export function TopBar() {
     } catch (err) {
       addToast({
         type: 'error',
-        title: 'Error al abrir archivo',
-        message: err instanceof Error ? err.message : 'Formato GeoJSON no válido.',
+        title: t('topBar.error_al_abrir_archivo'),
+        message: err instanceof Error ? err.message : t('topBar.formato_geojson_no_valido'),
       });
     }
   };
@@ -83,7 +85,7 @@ export function TopBar() {
             </svg>
           </div>
           <span className="font-display font-semibold text-sm tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-            GeoJSON Studio
+            {t('common.geojson_studio')}
           </span>
         </div>
 
@@ -106,11 +108,7 @@ export function TopBar() {
                 onBlur={commitProjectName}
                 className="px-2 py-0.5 text-xs font-medium rounded border border-sky-500 bg-zinc-50 dark:bg-[#111317] text-zinc-900 dark:text-zinc-100 outline-none w-48"
               />
-              <button
-                type="submit"
-                className="p-1 text-sky-500 hover:text-sky-400"
-                title="Confirmar nombre"
-              >
+              <button type="submit" className="p-1 text-sky-500 hover:text-sky-400" title={t('topBar.confirmar_nombre')}>
                 <Check className="w-3.5 h-3.5" />
               </button>
             </form>
@@ -121,7 +119,7 @@ export function TopBar() {
                 setDraftName(projectName);
                 setEditingName(true);
               }}
-              title="Haz clic para renombrar el proyecto"
+              title={t('topBar.haz_clic_para_renombrar_el')}
               className="group flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white truncate max-w-[220px]"
             >
               <span className="truncate">{projectName}</span>
@@ -130,7 +128,7 @@ export function TopBar() {
           )}
 
           <span className="text-[11px] text-zinc-400 dark:text-zinc-500 whitespace-nowrap shrink-0">
-            · {isDirty ? 'Modificado (sin guardar)' : 'Guardado'}
+            · {isDirty ? t('topBar.modificado_sin_guardar') : t('topBar.guardado')}
           </span>
         </div>
       </div>
@@ -141,7 +139,7 @@ export function TopBar() {
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".geojson,.json,.csv,.topojson,application/geo+json,application/json,text/csv"
+          accept=".geojson,.json,.csv,.topojson,.kml,.gpx,application/geo+json,application/json,text/csv,application/vnd.google-earth.kml+xml,application/gpx+xml"
           className="hidden"
           onChange={(e) => {
             handleOpenFiles(e.target.files);
@@ -152,17 +150,17 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          title="Abrir archivo GeoJSON o JSON (Ctrl+O)"
+          title={t('topBar.abrir_archivo_geojson_o_json')}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] border border-transparent hover:border-zinc-200 dark:hover:border-white/[0.08] transition-colors whitespace-nowrap shrink-0"
         >
           <FolderOpen className="w-3.5 h-3.5 text-sky-500" />
-          <span className="hidden md:inline">Abrir</span>
+          <span className="hidden md:inline">{t('topBar.abrir')}</span>
         </button>
 
         <button
           type="button"
           onClick={saveProjectLocal}
-          title="Guardar proyecto localmente (Ctrl+S)"
+          title={t('topBar.guardar_proyecto_ctrl_s')}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
             isDirty
               ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10 hover:bg-sky-500/15 border border-sky-500/25'
@@ -170,7 +168,7 @@ export function TopBar() {
           }`}
         >
           <Save className="w-3.5 h-3.5" />
-          <span className="hidden md:inline">Guardar</span>
+          <span className="hidden md:inline">{t('topBar.guardar')}</span>
         </button>
 
         <div className="h-4 w-px bg-zinc-200 dark:bg-white/[0.08] mx-1" />
@@ -180,12 +178,10 @@ export function TopBar() {
           onClick={undo}
           disabled={past.length === 0}
           title={
-            past.length > 0
-              ? `Deshacer: ${past[past.length - 1].label} (Ctrl+Z)`
-              : 'Nada que deshacer (Ctrl+Z)'
+            past.length > 0 ? t('topBar.deshacer_label', { label: past[past.length - 1].label }) : t('topBar.nada_que_deshacer_ctrl_z')
           }
           className="p-1.5 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors"
-          aria-label="Deshacer"
+          aria-label={t('common.deshacer')}
         >
           <Undo2 className="w-4 h-4" />
         </button>
@@ -194,13 +190,9 @@ export function TopBar() {
           type="button"
           onClick={redo}
           disabled={future.length === 0}
-          title={
-            future.length > 0
-              ? `Rehacer: ${future[0].label} (Ctrl+Y)`
-              : 'Nada que rehacer (Ctrl+Y)'
-          }
+          title={future.length > 0 ? t('topBar.rehacer_label', { label: future[0].label }) : t('topBar.nada_que_rehacer_ctrl_y')}
           className="p-1.5 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors"
-          aria-label="Rehacer"
+          aria-label={t('common.rehacer')}
         >
           <Redo2 className="w-4 h-4" />
         </button>
@@ -212,7 +204,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => togglePanel('left')}
-            title="Mostrar/Ocultar explorador de capas"
+            title={t('topBar.mostrar_ocultar_explorador_de_capas')}
             className={`p-1.5 rounded-md transition-colors ${
               leftPanelOpen
                 ? 'text-sky-500 bg-sky-500/10'
@@ -224,7 +216,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => togglePanel('bottom')}
-            title="Mostrar/Ocultar panel inferior de atributos y SQL"
+            title={t('topBar.mostrar_ocultar_panel_inferior_de')}
             className={`p-1.5 rounded-md transition-colors ${
               bottomPanelOpen
                 ? 'text-sky-500 bg-sky-500/10'
@@ -236,7 +228,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => togglePanel('right')}
-            title="Mostrar/Ocultar panel de herramientas"
+            title={t('topBar.mostrar_ocultar_panel_de_herramienta')}
             className={`p-1.5 rounded-md transition-colors ${
               rightPanelOpen
                 ? 'text-sky-500 bg-sky-500/10'
@@ -250,19 +242,19 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => setActiveModal('export')}
-          title="Asistente de exportación"
+          title={t('common.asistente_de_exportacion')}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white bg-[#007AFF] hover:bg-[#0066d6] transition-colors whitespace-nowrap shrink-0 shadow-sm"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Exportar</span>
+          <span>{t('topBar.exportar')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveModal('preferences')}
-          title="Preferencias del espacio de trabajo"
+          title={t('topBar.preferencias_del_espacio_de_trabajo')}
           className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
-          aria-label="Preferencias"
+          aria-label={t('topBar.preferencias')}
         >
           <Settings className="w-4 h-4" />
         </button>
@@ -270,15 +262,11 @@ export function TopBar() {
         <button
           type="button"
           onClick={toggleTheme}
-          title={theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+          title={theme === 'dark' ? t('topBar.cambiar_a_tema_claro') : t('topBar.cambiar_a_tema_oscuro')}
           className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
-          aria-label="Cambiar tema"
+          aria-label={t('topBar.cambiar_tema')}
         >
-          {theme === 'dark' ? (
-            <Sun className="w-4 h-4 text-amber-400" />
-          ) : (
-            <Moon className="w-4 h-4 text-zinc-700" />
-          )}
+          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-700" />}
         </button>
       </div>
     </header>

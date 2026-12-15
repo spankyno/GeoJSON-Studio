@@ -1,7 +1,9 @@
 import { AlertTriangle } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
+import { useT } from '../../i18n/react';
 
 export function ConfirmDialog() {
+  const { t } = useT();
   const confirmDialog = useStudioStore((s) => s.confirmDialog);
   const closeConfirm = useStudioStore((s) => s.closeConfirm);
 
@@ -15,12 +17,8 @@ export function ConfirmDialog() {
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div className="space-y-1.5">
-            <h3 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">
-              {confirmDialog.title}
-            </h3>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              {confirmDialog.message}
-            </p>
+            <h3 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">{confirmDialog.title}</h3>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">{confirmDialog.message}</p>
           </div>
         </div>
 
@@ -30,7 +28,7 @@ export function ConfirmDialog() {
             onClick={closeConfirm}
             className="px-3.5 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
           >
-            Cancelar
+            {t('common.cancelar')}
           </button>
           <button
             type="button"
@@ -39,9 +37,7 @@ export function ConfirmDialog() {
               closeConfirm();
             }}
             className={`px-3.5 py-1.5 rounded-md text-xs font-medium text-white transition-colors ${
-              confirmDialog.destructive
-                ? 'bg-rose-600 hover:bg-rose-700'
-                : 'bg-[#007AFF] hover:bg-[#0066d6]'
+              confirmDialog.destructive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#007AFF] hover:bg-[#0066d6]'
             }`}
           >
             {confirmDialog.confirmLabel}

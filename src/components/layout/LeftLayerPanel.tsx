@@ -23,6 +23,8 @@ import { geospatialService } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { GeoLayer, LayerGeometryCategory } from '../../types/gis';
 import { ContextMenu, ContextMenuItem } from '../common/ContextMenu';
+import { useT } from '../../i18n/react';
+import { formatInteger } from '../../i18n/format';
 
 function GeometryIcon({ type }: { type: LayerGeometryCategory }) {
   switch (type) {
@@ -40,6 +42,7 @@ function GeometryIcon({ type }: { type: LayerGeometryCategory }) {
 }
 
 export function LeftLayerPanel() {
+  const { t } = useT();
   const layers = useStudioStore((s) => s.layers);
   const activeLayerId = useStudioStore((s) => s.activeLayerId);
   const setActiveLayer = useStudioStore((s) => s.setActiveLayer);
@@ -82,7 +85,7 @@ export function LeftLayerPanel() {
   const buildContextItems = (layer: GeoLayer): ContextMenuItem[] => [
     {
       id: 'zoom-layer',
-      label: 'Ajustar vista a capa',
+      label: t('leftLayer.ajustar_vista_a_capa'),
       icon: <Layers className="w-3.5 h-3.5" />,
       onClick: () => {
         setActiveLayer(layer.id);
@@ -91,38 +94,38 @@ export function LeftLayerPanel() {
     },
     {
       id: 'rename',
-      label: 'Renombrar',
+      label: t('leftLayer.renombrar'),
       icon: <Pencil className="w-3.5 h-3.5" />,
       onClick: () => startRename(layer),
     },
     {
       id: 'duplicate',
-      label: 'Duplicar capa',
+      label: t('common.duplicar_capa'),
       icon: <Copy className="w-3.5 h-3.5" />,
       onClick: () => duplicateLayer(layer.id),
     },
     {
       id: 'move-up',
-      label: 'Subir orden',
+      label: t('leftLayer.subir_orden'),
       icon: <ArrowUp className="w-3.5 h-3.5" />,
       dividerBefore: true,
       onClick: () => moveLayerOrder(layer.id, 'up'),
     },
     {
       id: 'move-down',
-      label: 'Bajar orden',
+      label: t('leftLayer.bajar_orden'),
       icon: <ArrowDown className="w-3.5 h-3.5" />,
       onClick: () => moveLayerOrder(layer.id, 'down'),
     },
     {
       id: 'toggle-lock',
-      label: layer.locked ? 'Desbloquear edición' : 'Bloquear edición',
+      label: layer.locked ? t('leftLayer.desbloquear_edicion') : t('leftLayer.bloquear_edicion'),
       icon: layer.locked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />,
       onClick: () => toggleLayerLock(layer.id),
     },
     {
       id: 'delete',
-      label: 'Eliminar capa',
+      label: t('common.eliminar_capa'),
       icon: <Trash2 className="w-3.5 h-3.5" />,
       destructive: true,
       dividerBefore: true,
@@ -136,21 +139,17 @@ export function LeftLayerPanel() {
       <div className="h-10 px-3 flex items-center justify-between border-b border-zinc-200 dark:border-white/[0.08] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-          <h2 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-            Explorador de capas
-          </h2>
-          <span className="text-[11px] font-mono tabular-nums text-zinc-400">
-            ({layers.length})
-          </span>
+          <h2 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">{t('leftLayer.explorador_de_capas')}</h2>
+          <span className="text-[11px] font-mono tabular-nums text-zinc-400">({layers.length})</span>
         </div>
         <button
           type="button"
           onClick={() => addEmptyLayer()}
-          title="Añadir nueva capa vacía"
+          title={t('leftLayer.anadir_nueva_capa_vacia')}
           className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:bg-sky-500/10 transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Añadir</span>
+          <span>{t('leftLayer.anadir')}</span>
         </button>
       </div>
 
@@ -159,18 +158,14 @@ export function LeftLayerPanel() {
         {layers.length === 0 ? (
           <div className="py-12 px-4 text-center">
             <Layers className="w-8 h-8 mx-auto text-zinc-400 dark:text-zinc-600 mb-2" />
-            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
-              No hay capas cargadas
-            </p>
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1 mb-3">
-              Importa archivos GeoJSON o crea una capa nueva para comenzar.
-            </p>
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{t('leftLayer.no_hay_capas_cargadas')}</p>
+            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1 mb-3">{t('leftLayer.importa_archivos_geojson_o_crea')}</p>
             <button
               type="button"
               onClick={() => addEmptyLayer()}
               className="px-3 py-1.5 rounded-md text-xs font-medium bg-[#007AFF] text-white hover:bg-[#0066d6] transition-colors"
             >
-              Crear capa inicial
+              {t('leftLayer.crear_capa_inicial')}
             </button>
           </div>
         ) : (
@@ -196,7 +191,7 @@ export function LeftLayerPanel() {
                     <span
                       className="w-2.5 h-2.5 rounded-sm shrink-0 border border-black/20 dark:border-white/20"
                       style={{ backgroundColor: layer.color }}
-                      title={`Color de capa: ${layer.color}`}
+                      title={t('leftLayer.color_de_capa', { color: layer.color })}
                     />
                     <span className="text-zinc-500 dark:text-zinc-400 shrink-0">
                       <GeometryIcon type={layer.geometryType} />
@@ -222,9 +217,7 @@ export function LeftLayerPanel() {
                           startRename(layer);
                         }}
                         className={`text-xs font-medium truncate ${
-                          isActive
-                            ? 'text-zinc-950 dark:text-white'
-                            : 'text-zinc-700 dark:text-zinc-300'
+                          isActive ? 'text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300'
                         } ${!layer.visible ? 'opacity-50' : ''}`}
                       >
                         {layer.name}
@@ -240,14 +233,10 @@ export function LeftLayerPanel() {
                         e.stopPropagation();
                         toggleLayerVisibility(layer.id);
                       }}
-                      title={layer.visible ? 'Ocultar capa' : 'Mostrar capa'}
+                      title={layer.visible ? t('leftLayer.ocultar_capa') : t('leftLayer.mostrar_capa')}
                       className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.08]"
                     >
-                      {layer.visible ? (
-                        <Eye className="w-3.5 h-3.5" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5 opacity-50" />
-                      )}
+                      {layer.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 opacity-50" />}
                     </button>
                     <button
                       type="button"
@@ -255,18 +244,12 @@ export function LeftLayerPanel() {
                         e.stopPropagation();
                         toggleLayerLock(layer.id);
                       }}
-                      title={layer.locked ? 'Desbloquear capa' : 'Bloquear capa'}
+                      title={layer.locked ? t('leftLayer.desbloquear_capa') : t('leftLayer.bloquear_capa')}
                       className={`p-1 rounded hover:bg-zinc-200/60 dark:hover:bg-white/[0.08] ${
-                        layer.locked
-                          ? 'text-amber-500'
-                          : 'text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100'
+                        layer.locked ? 'text-amber-500' : 'text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100'
                       }`}
                     >
-                      {layer.locked ? (
-                        <Lock className="w-3.5 h-3.5" />
-                      ) : (
-                        <Unlock className="w-3.5 h-3.5" />
-                      )}
+                      {layer.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                     </button>
                     <button
                       type="button"
@@ -275,7 +258,7 @@ export function LeftLayerPanel() {
                         const rect = e.currentTarget.getBoundingClientRect();
                         setContextState({ x: rect.left, y: rect.bottom + 4, layer });
                       }}
-                      title="Opciones de capa"
+                      title={t('leftLayer.opciones_de_capa')}
                       className="p-1 rounded text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.08]"
                     >
                       <MoreVertical className="w-3.5 h-3.5" />
@@ -286,12 +269,9 @@ export function LeftLayerPanel() {
                 {/* Unboxed metadata line */}
                 <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 pl-4">
                   <span className="truncate">
-                    {layer.geometryType} ·{' '}
-                    <span className="font-mono tabular-nums">{layer.features.length}</span> reg.
+                    {layer.geometryType} · <span className="font-mono tabular-nums">{layer.features.length}</span> {t('common.reg')}
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500">
-                    {layer.crs}
-                  </span>
+                  <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500">{layer.crs}</span>
                 </div>
 
                 {/* Active layer style quick controls */}
@@ -312,14 +292,12 @@ export function LeftLayerPanel() {
                               : 'opacity-70 hover:opacity-100'
                           }`}
                           style={{ backgroundColor: col }}
-                          title={`Color ${col}`}
+                          title={t('leftLayer.color', { col })}
                         />
                       ))}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-zinc-400 tabular-nums">
-                        {Math.round(layer.opacity * 100)}%
-                      </span>
+                      <span className="text-[10px] text-zinc-400 tabular-nums">{Math.round(layer.opacity * 100)}%</span>
                       <input
                         type="range"
                         min={0.1}
@@ -328,7 +306,7 @@ export function LeftLayerPanel() {
                         value={layer.opacity}
                         onChange={(e) => setLayerOpacity(layer.id, Number(e.target.value))}
                         className="w-16 gis-slider bg-zinc-300 dark:bg-zinc-700"
-                        title="Opacidad de capa"
+                        title={t('leftLayer.opacidad_de_capa')}
                       />
                     </div>
                   </div>
@@ -342,27 +320,29 @@ export function LeftLayerPanel() {
       {/* Bottom CRS & Spatial Reference Info */}
       <div className="p-3 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-100/70 dark:bg-[#13161c] text-[11px] shrink-0 space-y-1.5">
         <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300 font-medium">
-          <span>Sistema de referencia</span>
-          <span className="font-mono text-sky-600 dark:text-sky-400">
-            {activeLayer?.crs ?? 'EPSG:4326'}
-          </span>
+          <span>{t('leftLayer.sistema_de_referencia')}</span>
+          <span className="font-mono text-sky-600 dark:text-sky-400">{activeLayer?.crs ?? 'EPSG:4326'}</span>
         </div>
         {activeLayer ? (
           <>
             <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400">
-              <span>Vértices / Peso</span>
+              <span>{t('leftLayer.vertices_peso')}</span>
               <span className="font-mono tabular-nums">
-                {activeVertices.toLocaleString('es-ES')} · {geospatialService.formatBytes(activeBytes)}
+                {formatInteger(activeVertices)} · {geospatialService.formatBytes(activeBytes)}
               </span>
             </div>
             {activeBBox && (
-              <div className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 truncate" title={`BBox: [${activeBBox.map((n) => n.toFixed(4)).join(', ')}]`}>
-                Ext: {activeBBox[0].toFixed(3)}, {activeBBox[1].toFixed(3)} → {activeBBox[2].toFixed(3)}, {activeBBox[3].toFixed(3)}
+              <div
+                className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 truncate"
+                title={`BBox: [${activeBBox.map((n) => n.toFixed(4)).join(', ')}]`}
+              >
+                {t('leftLayer.ext')} {activeBBox[0].toFixed(3)}, {activeBBox[1].toFixed(3)} → {activeBBox[2].toFixed(3)},{' '}
+                {activeBBox[3].toFixed(3)}
               </div>
             )}
           </>
         ) : (
-          <div className="text-zinc-400 dark:text-zinc-500">Sin capa activa seleccionada</div>
+          <div className="text-zinc-400 dark:text-zinc-500">{t('leftLayer.sin_capa_activa_seleccionada')}</div>
         )}
       </div>
 

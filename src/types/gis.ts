@@ -1,11 +1,4 @@
-export type GeometryType =
-  | 'Point'
-  | 'MultiPoint'
-  | 'LineString'
-  | 'MultiLineString'
-  | 'Polygon'
-  | 'MultiPolygon'
-  | 'GeometryCollection';
+export type GeometryType = 'Point' | 'MultiPoint' | 'LineString' | 'MultiLineString' | 'Polygon' | 'MultiPolygon' | 'GeometryCollection';
 
 export type Position = number[]; // [lon, lat, elev?]
 
@@ -63,6 +56,10 @@ export interface GeoLayer {
   geometryType: LayerGeometryCategory;
   sourceFileName?: string;
   createdAt: string;
+  /** Transient: messages produced while importing (e.g. assumed CRS). Shown once and then dropped. */
+  importWarnings?: string[];
+  /** Transient: the CRS was guessed as a UTM zone and must be confirmed by the user. */
+  crsNeedsConfirmation?: boolean;
 }
 
 export type MapTool = 'pan' | 'identify' | 'rectangle' | 'polygon';
@@ -71,23 +68,17 @@ export type BasemapStyle =
   | 'dark-vector'
   | 'light-vector'
   | 'osm-tiles'
+  | 'geoapify-bright'
+  | 'geoapify-positron'
+  | 'geoapify-dark'
+  | 'openfreemap-liberty'
+  | 'openfreemap-positron'
   | 'topo-grid'
   | 'none';
 
-export type RightToolTab =
-  | 'datos'
-  | 'geometria'
-  | 'simplificacion'
-  | 'limpieza'
-  | 'campos'
-  | 'estadisticas';
+export type RightToolTab = 'datos' | 'geometria' | 'simplificacion' | 'limpieza' | 'campos' | 'estadisticas';
 
-export type BottomPanelTab =
-  | 'atributos'
-  | 'sql'
-  | 'operaciones'
-  | 'estadisticas'
-  | 'cambios';
+export type BottomPanelTab = 'atributos' | 'sql' | 'operaciones' | 'estadisticas' | 'cambios';
 
 export type SimplificationAlgorithm = 'douglas-peucker' | 'visvalingam-whyatt';
 
@@ -97,6 +88,11 @@ export interface SimplificationConfig {
   preserveTopology: boolean;
   preserveBorders: boolean;
   previewActive: boolean;
+  /**
+   * Metres. Before simplifying topologically, snap vertices closer than this to each other so
+   * neighbours that differ by rounding noise share exactly the same border. 0 / undefined = off.
+   */
+  snapTolerance?: number;
 }
 
 export interface SimplificationMetrics {
@@ -106,6 +102,8 @@ export interface SimplificationMetrics {
   originalBytes: number;
   estimatedBytes: number;
   reductionPercent: number;
+  /** Vertices moved by the snap step (only present when snapping was on). */
+  snappedVertices?: number;
 }
 
 export type CleaningOperationId =
@@ -136,13 +134,17 @@ export interface CleaningPreviewResult {
   details: string[];
 }
 
-export type ExportFormat = 'geojson' | 'topojson' | 'shapefile' | 'csv' | 'svg';
+export type ExportFormat = 'geojson' | 'topojson' | 'csv' | 'svg' | 'kml' | 'gpx' | 'png' | 'jpg';
+/** Image exports render the current map view (basemap included) instead of serialising data. */
+export const IMAGE_FORMATS: readonly ExportFormat[] = ['png', 'jpg'];
 export type ExportScope = 'all' | 'active' | 'selected' | 'filtered';
 
 export interface ExportOptions {
   format: ExportFormat;
   scope: ExportScope;
   crs: string;
+  /** CRS in which the input coordinates are expressed (defaults to EPSG:4326). */
+  sourceCrs?: string;
   precision: number;
   selectedProperties: string[];
   fileName: string;
@@ -197,9 +199,7 @@ export interface ToastNotification {
 export interface StudioPreferences {
   defaultCrs: string;
   coordinatePrecision: number;
-  autoSaveLocal: boolean;
   confirmDestructive: boolean;
-  snapToGrid: boolean;
   showVertexHandles: boolean;
   tablePageSize: number;
 }
