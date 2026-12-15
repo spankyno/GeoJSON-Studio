@@ -30,9 +30,7 @@ export function PrivacyModal() {
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="w-4 h-4 text-teal-500" />
-            <h2 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">
-              {t('privacy.politica_de_privacidad')}
-            </h2>
+            <h2 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">{t('privacy.politica_de_privacidad')}</h2>
           </div>
           <button
             type="button"
@@ -44,15 +42,11 @@ export function PrivacyModal() {
         </div>
 
         <div className="p-5 space-y-3 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300 max-h-[65vh] overflow-y-auto">
-          <p>
-            {t('privacy.geojson_studio_procesa_todos_los')}
-          </p>
+          <p>{t('privacy.geojson_studio_procesa_todos_los')}</p>
           <p>
             <Trans k="privacy.almacenamiento" tags={{ code: (c) => <code>{c}</code> }} />
           </p>
-          <p>
-            {t('privacy.peticiones_a_terceros_las_tipografia')}
-          </p>
+          <p>{t('privacy.peticiones_a_terceros_las_tipografia')}</p>
           <div className="p-4 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#12151b]">
             <MarkdownView source={policy} />
           </div>

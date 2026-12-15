@@ -19,9 +19,7 @@ export function lonToX(lon: number, zoom: number): number {
 export function latToY(lat: number, zoom: number): number {
   const clamped = Math.max(-85.0511, Math.min(85.0511, lat));
   const rad = (clamped * Math.PI) / 180;
-  return (
-    ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * TILE_SIZE * Math.pow(2, zoom)
-  );
+  return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * TILE_SIZE * Math.pow(2, zoom);
 }
 
 export function xToLon(x: number, zoom: number): number {
@@ -181,11 +179,7 @@ export function viewportBBoxInLayerCrs(view: MapView, layerCrs: string, marginPx
 }
 
 /** Centre/zoom that frames the given features (coordinates in `sourceCrs`) inside `size`. */
-export function computeFitView(
-  features: GeoFeature[],
-  sourceCrs: string,
-  size: Size
-): { center: [number, number]; zoom: number } | null {
+export function computeFitView(features: GeoFeature[], sourceCrs: string, size: Size): { center: [number, number]; zoom: number } | null {
   let bbox = geospatialService.computeBoundingBox(features);
   if (normalizeCrs(sourceCrs) !== 'EPSG:4326' && features.length > 0) {
     // Projected layers: convert vertices to WGS84 before computing the geographic bbox
@@ -197,9 +191,7 @@ export function computeFitView(
       return c;
     };
     const converted = features.map((f) =>
-      f.geometry?.coordinates
-        ? { ...f, geometry: { ...f.geometry, coordinates: visit(f.geometry.coordinates) } }
-        : f
+      f.geometry?.coordinates ? { ...f, geometry: { ...f.geometry, coordinates: visit(f.geometry.coordinates) } } : f,
     ) as GeoFeature[];
     bbox = geospatialService.computeBoundingBox(converted);
   }

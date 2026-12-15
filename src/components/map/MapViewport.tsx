@@ -120,14 +120,8 @@ export function MapViewport() {
   }, [inspectedFeatureKey, activeLayer]);
 
   const selectedSet = useMemo(() => new Set(selectedFeatureIds), [selectedFeatureIds]);
-  const filteredSet = useMemo(
-    () => (filteredFeatureIds ? new Set(filteredFeatureIds) : null),
-    [filteredFeatureIds]
-  );
-  const cleaningSet = useMemo(
-    () => (cleaningPreview ? new Set(cleaningPreview.affectedFeatureIds) : null),
-    [cleaningPreview]
-  );
+  const filteredSet = useMemo(() => (filteredFeatureIds ? new Set(filteredFeatureIds) : null), [filteredFeatureIds]);
+  const cleaningSet = useMemo(() => (cleaningPreview ? new Set(cleaningPreview.affectedFeatureIds) : null), [cleaningPreview]);
 
   // Observe container resize
   useEffect(() => {
@@ -164,8 +158,7 @@ export function MapViewport() {
       filteredIds: filteredSet,
       cleaningIds: cleaningSet,
       simplifyPreviewActive: simplificationConfig.previewActive,
-      simplifiedFeatures:
-        simplificationPreviewData && activeLayer?.visible ? simplificationPreviewData.simplifiedFeatures : null,
+      simplifiedFeatures: simplificationPreviewData && activeLayer?.visible ? simplificationPreviewData.simplifiedFeatures : null,
       showVertexHandles,
     });
   };
@@ -301,23 +294,28 @@ export function MapViewport() {
 
   useEffect(
     () =>
-      registerMapCapture(async (opts) => {
-        if (!dataCanvasRef.current) throw new Error(t('mapViewport.el_mapa_no_esta_disponible'));
-        const st = useStudioStore.getState();
-        const bm = getBasemap(st.basemap);
-        return renderMapImage({
-          bm,
-          useBasemap: st.showBasemap && bm.id !== 'none',
-          theme: st.theme,
-          size: sizeRef.current,
-          center: st.mapCenter,
-          zoom: st.mapZoom,
-          tiles: tilesRef.current,
-          paintData: (ctx) => paintDataRef.current(ctx),
-          opts,
-        });
-      }, () => sizeRef.current),
-    []
+      registerMapCapture(
+        async (opts) => {
+          if (!dataCanvasRef.current) throw new Error(t('mapViewport.el_mapa_no_esta_disponible'));
+          const st = useStudioStore.getState();
+          const bm = getBasemap(st.basemap);
+          return renderMapImage({
+            bm,
+            useBasemap: st.showBasemap && bm.id !== 'none',
+            theme: st.theme,
+            size: sizeRef.current,
+            center: st.mapCenter,
+            zoom: st.mapZoom,
+            tiles: tilesRef.current,
+            paintData: (ctx) => paintDataRef.current(ctx),
+            opts,
+          });
+        },
+        () => sizeRef.current,
+      ),
+    // `t` is a stable module function (useT only subscribes to the language), so it is not a dependency
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
 
   // ---- Pointer handling -------------------------------------------------------------------
@@ -381,10 +379,7 @@ export function MapViewport() {
       if (Math.hypot(dx, dy) > 3) pan.moved = true;
       if (activeTool === 'pan' || pan.moved) {
         const zoom = useStudioStore.getState().mapZoom;
-        pendingRef.current.pan = [
-          xToLon(lonToX(pan.startCenter[0], zoom) - dx, zoom),
-          yToLat(latToY(pan.startCenter[1], zoom) - dy, zoom),
-        ];
+        pendingRef.current.pan = [xToLon(lonToX(pan.startCenter[0], zoom) - dx, zoom), yToLat(latToY(pan.startCenter[1], zoom) - dy, zoom)];
       }
     }
 
@@ -413,9 +408,7 @@ export function MapViewport() {
       const tolDeg = Math.hypot(lonTol - lon, latTol - lat) || 1e-6; // 8 px, in layer units
 
       // Spatial index narrows candidates; precise hit-test only on those. Topmost first.
-      const candidates = [...getLayerIndex(activeLayer.features).searchPoint(lon, lat, tolDeg * 2)].sort(
-        (a, b) => b.index - a.index
-      );
+      const candidates = [...getLayerIndex(activeLayer.features).searchPoint(lon, lat, tolDeg * 2)].sort((a, b) => b.index - a.index);
       let hitKey: string | null = null;
       for (const c of candidates) {
         const f = activeLayer.features[c.index];
@@ -546,11 +539,7 @@ export function MapViewport() {
       )}
 
       {inspectedFeature && inspectedFeatureKey && (
-        <FeaturePopup
-          feature={inspectedFeature}
-          featureKey={inspectedFeatureKey}
-          onClose={() => setInspectedFeatureKey(null)}
-        />
+        <FeaturePopup feature={inspectedFeature} featureKey={inspectedFeatureKey} onClose={() => setInspectedFeatureKey(null)} />
       )}
 
       {/* Basemap attribution is mandatory for OSM / Geoapify / OpenMapTiles */}

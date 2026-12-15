@@ -11,9 +11,7 @@ export function StatsBottomTab() {
 
   if (!activeLayer) {
     return (
-      <div className="h-full flex items-center justify-center text-xs text-zinc-400">
-        {t('statsBottom.selecciona_una_capa_para_ver')}
-      </div>
+      <div className="h-full flex items-center justify-center text-xs text-zinc-400">{t('statsBottom.selecciona_una_capa_para_ver')}</div>
     );
   }
 
@@ -44,9 +42,7 @@ export function StatsBottomTab() {
   return (
     <div className="h-full overflow-auto bg-white dark:bg-[#12151b] p-3">
       {numericStats.length === 0 ? (
-        <div className="py-8 text-center text-xs text-zinc-400">
-          {t('statsBottom.la_capa_activa_no_contiene')}
-        </div>
+        <div className="py-8 text-center text-xs text-zinc-400">{t('statsBottom.la_capa_activa_no_contiene')}</div>
       ) : (
         <table className="w-full border-collapse text-left text-xs font-mono tabular-nums">
           <thead className="bg-zinc-100 dark:bg-[#1a1e26] text-[11px] text-zinc-600 dark:text-zinc-300">
@@ -66,9 +62,7 @@ export function StatsBottomTab() {
                 <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] font-semibold text-sky-600 dark:text-sky-400">
                   {s.field}
                 </td>
-                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {s.count}
-                </td>
+                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">{s.count}</td>
                 <td
                   className={`px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right ${
                     s.nulls > 0 ? 'text-amber-500' : 'text-zinc-400'
@@ -76,18 +70,12 @@ export function StatsBottomTab() {
                 >
                   {s.nulls}
                 </td>
-                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {formatDecimal(s.min, 2)}
-                </td>
-                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {formatDecimal(s.max, 2)}
-                </td>
+                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">{formatDecimal(s.min, 2)}</td>
+                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">{formatDecimal(s.max, 2)}</td>
                 <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right text-teal-500">
                   {formatDecimal(s.mean, 2)}
                 </td>
-                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">
-                  {formatDecimal(s.sum, 2)}
-                </td>
+                <td className="px-3 py-1.5 border border-zinc-200/70 dark:border-white/[0.06] text-right">{formatDecimal(s.sum, 2)}</td>
               </tr>
             ))}
           </tbody>

@@ -1,10 +1,6 @@
 import { Palette } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-  buildCategorizedStyle,
-  buildGraduatedStyle,
-  DEFAULT_PALETTE,
-} from '../../core/style/classifier';
+import { buildCategorizedStyle, buildGraduatedStyle, DEFAULT_PALETTE } from '../../core/style/classifier';
 import { collectLayerPropertyKeys } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { GraduatedMethod, StyleMode } from '../../types/gis';
@@ -23,9 +19,7 @@ export function StylePanel() {
 
   const [mode, setMode] = useState<StyleMode>(activeLayer?.style?.mode ?? 'single');
   const [field, setField] = useState(activeLayer?.style?.field ?? fields[0] ?? '');
-  const [method, setMethod] = useState<GraduatedMethod>(
-    activeLayer?.style?.method ?? 'quantile'
-  );
+  const [method, setMethod] = useState<GraduatedMethod>(activeLayer?.style?.method ?? 'quantile');
   const [classCount, setClassCount] = useState(activeLayer?.style?.classCount ?? 5);
 
   if (!activeLayer) return null;
@@ -175,10 +169,7 @@ export function StylePanel() {
           <div className="space-y-0.5 max-h-36 overflow-y-auto">
             {legend.map(([label, color]) => (
               <div key={label} className="flex items-center gap-2 text-[11px]">
-                <span
-                  className="w-3 h-3 rounded-sm border border-black/10 shrink-0"
-                  style={{ background: color }}
-                />
+                <span className="w-3 h-3 rounded-sm border border-black/10 shrink-0" style={{ background: color }} />
                 <span className="truncate text-zinc-600 dark:text-zinc-300 font-mono">{label}</span>
               </div>
             ))}

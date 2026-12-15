@@ -109,19 +109,8 @@ export function CleaningToolTab() {
     }
     startTaskWithProgress(t('cleaning.ejecutando', { label: t(activeMeta.label) }), () => {
       void (async () => {
-        const preview = geospatialService.previewCleaning(
-          activeLayer.features,
-          selectedOp,
-          cleaningParams,
-          activeLayer.crs
-        );
-        const report = await cleanAsyncDetailed(
-          activeLayer.features,
-          selectedOp,
-          cleaningParams,
-          undefined,
-          activeLayer.crs
-        );
+        const preview = geospatialService.previewCleaning(activeLayer.features, selectedOp, cleaningParams, activeLayer.crs);
+        const report = await cleanAsyncDetailed(activeLayer.features, selectedOp, cleaningParams, undefined, activeLayer.crs);
         const extra = [...report.notes, ...report.warnings].join(' ');
         const summary = extra ? `${preview.summary} ${extra}` : preview.summary;
         replaceActiveLayerFeatures(report.features, t(activeMeta.label), summary);
@@ -147,9 +136,7 @@ export function CleaningToolTab() {
     <div className="space-y-3.5 text-xs">
       <div className="flex items-center gap-1.5">
         <Sparkles className="w-3.5 h-3.5 text-teal-500" />
-        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-          {t('cleaning.limpieza_geometrica_y_topologia')}
-        </h3>
+        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('cleaning.limpieza_geometrica_y_topologia')}</h3>
       </div>
 
       {/* Tool Selector List */}
@@ -171,11 +158,7 @@ export function CleaningToolTab() {
               }`}
             >
               <div className="font-medium leading-snug">{t(tool.label)}</div>
-              {isSelected && (
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-snug">
-                  {t(tool.desc)}
-                </div>
-              )}
+              {isSelected && <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 leading-snug">{t(tool.desc)}</div>}
             </button>
           );
         })}
@@ -183,16 +166,14 @@ export function CleaningToolTab() {
 
       {/* Contextual Parameters */}
       <div className="p-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#12151b] space-y-2.5">
-        <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
-          {t('cleaning.parametros_de_operacion')}
-        </div>
+        <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">{t('cleaning.parametros_de_operacion')}</div>
 
         {activeMeta.paramType === 'sliver' && (
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
               <span>{t('cleaning.umbral_de_area_minima_ha')}</span>
               <span className="font-mono tabular-nums text-sky-500">
-                {cleaningParams.sliverAreaThreshold}{' '}{t('cleaning.ha')}
+                {cleaningParams.sliverAreaThreshold} {t('cleaning.ha')}
               </span>
             </div>
             <input
@@ -211,9 +192,7 @@ export function CleaningToolTab() {
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
               <span>{t('cleaning.tolerancia_de_ajuste_m')}</span>
-              <span className="font-mono tabular-nums text-sky-500">
-                {cleaningParams.snapTolerance} m
-              </span>
+              <span className="font-mono tabular-nums text-sky-500">{cleaningParams.snapTolerance} m</span>
             </div>
             <input
               type="range"
@@ -231,9 +210,7 @@ export function CleaningToolTab() {
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
               <span>{t('cleaning.distancia_max_de_union_m')}</span>
-              <span className="font-mono tabular-nums text-sky-500">
-                {cleaningParams.mergeMaxGap} m
-              </span>
+              <span className="font-mono tabular-nums text-sky-500">{cleaningParams.mergeMaxGap} m</span>
             </div>
             <input
               type="range"
@@ -263,9 +240,7 @@ export function CleaningToolTab() {
               <input
                 type="checkbox"
                 checked={cleaningParams.duplicateCheckAttributes}
-                onChange={(e) =>
-                  setCleaningParams({ duplicateCheckAttributes: e.target.checked })
-                }
+                onChange={(e) => setCleaningParams({ duplicateCheckAttributes: e.target.checked })}
                 className="accent-sky-500"
               />
             </label>
@@ -273,9 +248,7 @@ export function CleaningToolTab() {
         )}
 
         {!activeMeta.paramType && (
-          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            {t('cleaning.validacion_topologica_automatica_seg')}
-          </div>
+          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('cleaning.validacion_topologica_automatica_seg')}</div>
         )}
       </div>
 
@@ -283,14 +256,8 @@ export function CleaningToolTab() {
       {cleaningPreview && (
         <div className="p-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-amber-600 dark:text-amber-300 text-[11px]">
-              {t('cleaning.vista_previa_de_limpieza')}
-            </span>
-            <button
-              type="button"
-              onClick={() => setCleaningPreview(null)}
-              className="text-zinc-400 hover:text-zinc-200"
-            >
+            <span className="font-semibold text-amber-600 dark:text-amber-300 text-[11px]">{t('cleaning.vista_previa_de_limpieza')}</span>
+            <button type="button" onClick={() => setCleaningPreview(null)} className="text-zinc-400 hover:text-zinc-200">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>

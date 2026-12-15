@@ -5,11 +5,7 @@ import { fileService } from '../../services/fileService';
 import { cancelAllWorkerJobs, EXPORT_WORKER_MIN_FEATURES, exportFileAsync, isCancelled } from '../../services/geoWorkerClient';
 import { crsExportNotice, exportCrsFor, isWgs84OnlyFormat } from '../../core/export/formatRules';
 import type { ExportGroup } from '../../core/export/exportJob';
-import {
-  collectLayerPropertyKeys,
-  geospatialService,
-  getFeatureKey,
-} from '../../services/geospatialService';
+import { collectLayerPropertyKeys, geospatialService, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { ExportFormat, ExportScope, GeoFeature, IMAGE_FORMATS } from '../../types/gis';
 import { captureMap, getMapSize } from '../../services/mapCapture';
@@ -113,7 +109,7 @@ export function ExportWizardModal() {
   // Map size on screen: read once when the wizard opens (it cannot change while the dialog is open)
   const mapSize = useMemo(() => getMapSize() ?? { width: 1200, height: 800 }, []);
   const [imgScale, setImgScale] = useState<ExportScale>(() =>
-    defaultExportScale(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, mapSize)
+    defaultExportScale(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, mapSize),
   );
   const [decorations, setDecorations] = useState(true);
   const [fitLayer, setFitLayer] = useState(false);
@@ -135,9 +131,7 @@ export function ExportWizardModal() {
   const [precision, setPrecision] = useState<number | null>(null);
   const effectivePrecision = precision ?? (isGeographicCrs(effectiveCrs) ? 6 : 2);
   const [selectedProps, setSelectedProps] = useState<string[]>(allProps);
-  const [fileName, setFileName] = useState(
-    (activeLayer?.name || projectName || 'exportacion').replace(/\s+/g, '_')
-  );
+  const [fileName, setFileName] = useState((activeLayer?.name || projectName || 'exportacion').replace(/\s+/g, '_'));
   const [minify, setMinify] = useState(false);
 
   /**
@@ -163,7 +157,11 @@ export function ExportWizardModal() {
       };
       return {
         count,
-        sample: (k: number) => evenlySpaced(Array.from({ length: count }, (_, i) => i), k).map(at),
+        sample: (k: number) =>
+          evenlySpaced(
+            Array.from({ length: count }, (_, i) => i),
+            k,
+          ).map(at),
         // layers are handed over as they are; each one is reprojected to WGS84 inside the export job
         groups: (): ExportGroup[] => lists.map((l) => ({ crs: l.crs, features: l.features })),
         sources: layers.map((l) => ({ name: l.name, crs: l.crs })),
@@ -227,7 +225,14 @@ export function ExportWizardModal() {
       addOperationLog({
         category: 'export',
         title: t('exportWizard.exportacion_mapa', { format: format.toUpperCase() }),
-        detail: t('exportWizard.vista_del_mapa_exportada_como', { cleanName, format, imgScale, width: exportPixelSize(mapSize, imgScale).width, height: exportPixelSize(mapSize, imgScale).height, formatBytes: geospatialService.formatBytes(blob.size) }),
+        detail: t('exportWizard.vista_del_mapa_exportada_como', {
+          cleanName,
+          format,
+          imgScale,
+          width: exportPixelSize(mapSize, imgScale).width,
+          height: exportPixelSize(mapSize, imgScale).height,
+          formatBytes: geospatialService.formatBytes(blob.size),
+        }),
         status: 'success',
       });
       addToast({
@@ -251,7 +256,10 @@ export function ExportWizardModal() {
     const cleanName = (fileName.trim() || 'geojson_studio_export').replace(/\.[^.]+$/, '');
     // Big exports run in the worker as a job (progress + cancel); small ones are instant and need no job
     const heavy = exportCount >= EXPORT_WORKER_MIN_FEATURES;
-    if (heavy && !startJob('export', t('exportWizard.exportar_n_registros', { format: format.toUpperCase(), count: formatInteger(exportCount) }))) {
+    if (
+      heavy &&
+      !startJob('export', t('exportWizard.exportar_n_registros', { format: format.toUpperCase(), count: formatInteger(exportCount) }))
+    ) {
       addToast({ type: 'warning', title: t('exportWizard.hay_otro_trabajo_en_curso'), message: t('exportWizard.espera_a_que_termine_o') });
       return;
     }
@@ -275,7 +283,7 @@ export function ExportWizardModal() {
               setProgress(p);
               setJobProgress(p);
             }
-          : undefined
+          : undefined,
       );
       fileService.triggerDownloadBlob(result.blob, `${cleanName}.${result.ext}`);
       const size = geospatialService.formatBytes(result.blob.size);
@@ -283,7 +291,13 @@ export function ExportWizardModal() {
       addOperationLog({
         category: 'export',
         title: t('exportWizard.exportacion', { format: format.toUpperCase() }),
-        detail: t('exportWizard.registro_s_exportados_como', { featureCount: result.featureCount, cleanName, ext: result.ext, size, value: warn ? ` · ${result.warnings.join(' ')}` : '' }),
+        detail: t('exportWizard.registro_s_exportados_como', {
+          featureCount: result.featureCount,
+          cleanName,
+          ext: result.ext,
+          size,
+          value: warn ? ` · ${result.warnings.join(' ')}` : '',
+        }),
         status: warn ? 'warning' : 'success',
         affectedRecords: result.featureCount,
       });
@@ -320,12 +334,8 @@ export function ExportWizardModal() {
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-white/[0.08] flex items-center justify-between">
           <div>
-            <h2 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">
-              {t('common.asistente_de_exportacion')}
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t('exportWizard.configura_formato_alcance_espacial_p')}
-            </p>
+            <h2 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">{t('common.asistente_de_exportacion')}</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">{t('exportWizard.configura_formato_alcance_espacial_p')}</p>
           </div>
           <button
             type="button"
@@ -341,9 +351,7 @@ export function ExportWizardModal() {
         <div className="p-5 overflow-y-auto space-y-5 text-xs">
           {/* Format Selection */}
           <div className="space-y-2">
-            <label className="block font-semibold text-zinc-700 dark:text-zinc-200">
-              {t('exportWizard.1_formato_de_salida')}
-            </label>
+            <label className="block font-semibold text-zinc-700 dark:text-zinc-200">{t('exportWizard.1_formato_de_salida')}</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {FORMAT_OPTIONS.map((opt) => {
                 const active = format === opt.id;
@@ -365,20 +373,14 @@ export function ExportWizardModal() {
                 );
               })}
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              {t(FORMAT_OPTIONS.find((f) => f.id === format)!.desc)}
-            </p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t(FORMAT_OPTIONS.find((f) => f.id === format)!.desc)}</p>
           </div>
 
           {isImage && (
             <div className="space-y-3">
               <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-200 mb-1">
-                  {t('exportWizard.2_imagen_del_mapa')}
-                </label>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {t('exportWizard.se_exporta_exactamente_lo_que')}
-                </p>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-200 mb-1">{t('exportWizard.2_imagen_del_mapa')}</label>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('exportWizard.se_exporta_exactamente_lo_que')}</p>
               </div>
               <div>
                 <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
@@ -400,9 +402,7 @@ export function ExportWizardModal() {
                 />
                 <span className="text-zinc-600 dark:text-zinc-300">
                   {t('exportWizard.incluir_escala_grafica_y_atribucion')}
-                  <span className="block text-[10px] text-zinc-400">
-                    {t('exportWizard.la_atribucion_es_obligatoria_por')}
-                  </span>
+                  <span className="block text-[10px] text-zinc-400">{t('exportWizard.la_atribucion_es_obligatoria_por')}</span>
                 </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
@@ -445,9 +445,7 @@ export function ExportWizardModal() {
                     );
                   })}
                 </div>
-                <span className="block mt-1 text-[10px] text-zinc-400">
-                  {t('exportWizard.se_vuelve_a_dibujar_a')}
-                </span>
+                <span className="block mt-1 text-[10px] text-zinc-400">{t('exportWizard.se_vuelve_a_dibujar_a')}</span>
               </div>
               {format === 'jpg' && (
                 <div>
@@ -469,181 +467,182 @@ export function ExportWizardModal() {
             </div>
           )}
 
-          {!isImage && (<>
-          {/* Scope & File Name */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="block font-semibold text-zinc-700 dark:text-zinc-200">
-                {t('exportWizard.2_alcance_de_registros')}
-              </label>
-              <div className="space-y-1.5">
-                {(
-                  [
-                    { id: 'all', label: t('exportWizard.todas_las_capas_reg', { reduce: layers.reduce((s, l) => s + l.features.length, 0) }), disabled: false },
-                    { id: 'active', label: t('exportWizard.capa_activa_n_reg', { name: activeLayer?.name ?? '-', count: formatInteger(activeLayer?.features.length ?? 0) }), disabled: !activeLayer },
-                    { id: 'selected', label: t('exportWizard.registros_seleccionados_n_reg', { count: formatInteger(selectedFeatureIds.length) }), disabled: selectedFeatureIds.length === 0 },
-                    { id: 'filtered', label: t('exportWizard.resultado_de_filtros_reg', { value: filteredFeatureIds?.length ?? 0 }), disabled: !filteredFeatureIds },
-                  ] as Array<{ id: ExportScope; label: string; disabled: boolean }>
-                ).map((s) => (
-                  <label
-                    key={s.id}
-                    className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer ${
-                      scope === s.id
-                        ? 'border-sky-500/45 bg-sky-500/10'
-                        : 'border-zinc-200 dark:border-white/[0.08]'
-                    } ${s.disabled ? 'opacity-40 pointer-events-none' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      checked={scope === s.id}
-                      disabled={s.disabled}
-                      onChange={() => setScope(s.id)}
-                      className="accent-sky-500"
-                    />
-                    <span className="truncate">{s.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-200 mb-1">
-                  {t('exportWizard.3_nombre_del_archivo')}
-                </label>
-                <input
-                  type="text"
-                  value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] font-mono text-xs outline-none focus:border-sky-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
-                    {t('exportWizard.proyeccion_crs')}
-                  </label>
-                  <select
-                    value={effectiveCrs}
-                    onChange={(e) => setCrs(e.target.value)}
-                    disabled={crsLocked}
-                    className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] text-xs outline-none disabled:opacity-40"
-                  >
-                    {CRS_REGISTRY.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.code} ({crsLabel(c.code)})
-                      </option>
+          {!isImage && (
+            <>
+              {/* Scope & File Name */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-200">{t('exportWizard.2_alcance_de_registros')}</label>
+                  <div className="space-y-1.5">
+                    {(
+                      [
+                        {
+                          id: 'all',
+                          label: t('exportWizard.todas_las_capas_reg', { reduce: layers.reduce((s, l) => s + l.features.length, 0) }),
+                          disabled: false,
+                        },
+                        {
+                          id: 'active',
+                          label: t('exportWizard.capa_activa_n_reg', {
+                            name: activeLayer?.name ?? '-',
+                            count: formatInteger(activeLayer?.features.length ?? 0),
+                          }),
+                          disabled: !activeLayer,
+                        },
+                        {
+                          id: 'selected',
+                          label: t('exportWizard.registros_seleccionados_n_reg', { count: formatInteger(selectedFeatureIds.length) }),
+                          disabled: selectedFeatureIds.length === 0,
+                        },
+                        {
+                          id: 'filtered',
+                          label: t('exportWizard.resultado_de_filtros_reg', { value: filteredFeatureIds?.length ?? 0 }),
+                          disabled: !filteredFeatureIds,
+                        },
+                      ] as Array<{ id: ExportScope; label: string; disabled: boolean }>
+                    ).map((s) => (
+                      <label
+                        key={s.id}
+                        className={`flex items-center gap-2 p-2 rounded-md border cursor-pointer ${
+                          scope === s.id ? 'border-sky-500/45 bg-sky-500/10' : 'border-zinc-200 dark:border-white/[0.08]'
+                        } ${s.disabled ? 'opacity-40 pointer-events-none' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          checked={scope === s.id}
+                          disabled={s.disabled}
+                          onChange={() => setScope(s.id)}
+                          className="accent-sky-500"
+                        />
+                        <span className="truncate">{s.label}</span>
+                      </label>
                     ))}
-                  </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
-                    {t('exportWizard.precision_decimal')}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={effectivePrecision}
-                    onChange={(e) => setPrecision(Math.max(1, Math.min(10, Number(e.target.value))))}
-                    className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] font-mono tabular-nums text-xs outline-none"
-                  />
-                </div>
-              </div>
-
-              {(format === 'geojson' || format === 'topojson') && (
-                <label className="flex items-center gap-2 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={minify}
-                    onChange={(e) => setMinify(e.target.checked)}
-                    className="accent-sky-500"
-                  />
-                  <span className="text-zinc-600 dark:text-zinc-300">
-                    {t('exportWizard.minificar_json_reducir_tamano_de')}
-                  </span>
-                </label>
-              )}
-            </div>
-          </div>
-
-          {/* Properties Selector */}
-          {allProps.length > 0 && format !== 'svg' && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-semibold text-zinc-700 dark:text-zinc-200">
-                  {t('exportWizard.propiedades_incluidas', { selected: selectedProps.length, total: allProps.length })}
-                </label>
-                <div className="flex gap-2 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProps(allProps)}
-                    className="text-sky-500 hover:underline"
-                  >
-                    {t('exportWizard.todas')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProps([])}
-                    className="text-zinc-400 hover:underline"
-                  >
-                    {t('common.ninguna')}
-                  </button>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5 p-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#111317] max-h-28 overflow-y-auto">
-                {allProps.map((prop) => {
-                  const checked = selectedProps.includes(prop);
-                  return (
-                    <label
-                      key={prop}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${
-                        checked
-                          ? 'border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-300'
-                          : 'border-zinc-200 dark:border-white/10 text-zinc-500'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setSelectedProps((prev) =>
-                            checked ? prev.filter((p) => p !== prop) : [...prev, prop]
-                          )
-                        }
-                        className="accent-sky-500"
-                      />
-                      <span>{prop}</span>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-200 mb-1">
+                      {t('exportWizard.3_nombre_del_archivo')}
                     </label>
-                  );
-                })}
+                    <input
+                      type="text"
+                      value={fileName}
+                      onChange={(e) => setFileName(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] font-mono text-xs outline-none focus:border-sky-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
+                        {t('exportWizard.proyeccion_crs')}
+                      </label>
+                      <select
+                        value={effectiveCrs}
+                        onChange={(e) => setCrs(e.target.value)}
+                        disabled={crsLocked}
+                        className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] text-xs outline-none disabled:opacity-40"
+                      >
+                        {CRS_REGISTRY.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.code} ({crsLabel(c.code)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
+                        {t('exportWizard.precision_decimal')}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={effectivePrecision}
+                        onChange={(e) => setPrecision(Math.max(1, Math.min(10, Number(e.target.value))))}
+                        className="w-full px-2 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] font-mono tabular-nums text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {(format === 'geojson' || format === 'topojson') && (
+                    <label className="flex items-center gap-2 cursor-pointer pt-1">
+                      <input type="checkbox" checked={minify} onChange={(e) => setMinify(e.target.checked)} className="accent-sky-500" />
+                      <span className="text-zinc-600 dark:text-zinc-300">{t('exportWizard.minificar_json_reducir_tamano_de')}</span>
+                    </label>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
 
-          {crsNotice && (
-            <div role="alert" className="flex items-start gap-2 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>{crsNotice}</span>
-            </div>
-          )}
+              {/* Properties Selector */}
+              {allProps.length > 0 && format !== 'svg' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-semibold text-zinc-700 dark:text-zinc-200">
+                      {t('exportWizard.propiedades_incluidas', { selected: selectedProps.length, total: allProps.length })}
+                    </label>
+                    <div className="flex gap-2 text-[11px]">
+                      <button type="button" onClick={() => setSelectedProps(allProps)} className="text-sky-500 hover:underline">
+                        {t('exportWizard.todas')}
+                      </button>
+                      <button type="button" onClick={() => setSelectedProps([])} className="text-zinc-400 hover:underline">
+                        {t('common.ninguna')}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 p-2.5 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#111317] max-h-28 overflow-y-auto">
+                    {allProps.map((prop) => {
+                      const checked = selectedProps.includes(prop);
+                      return (
+                        <label
+                          key={prop}
+                          className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] font-mono cursor-pointer ${
+                            checked
+                              ? 'border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-300'
+                              : 'border-zinc-200 dark:border-white/10 text-zinc-500'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => setSelectedProps((prev) => (checked ? prev.filter((p) => p !== prop) : [...prev, prop]))}
+                            className="accent-sky-500"
+                          />
+                          <span>{prop}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-          {/* Output Summary */}
-          <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100 dark:bg-[#12151b] border border-zinc-200 dark:border-white/[0.08] text-[11px] font-mono tabular-nums">
-            <span>
-              {t('exportWizard.registros_dos_puntos')}{' '}<strong className="text-sky-500">{exportCount}</strong>
-            </span>
-            <span>
-              {estimate?.exact ? t('exportWizard.tamano') : t('exportWizard.tamano_estimado')}{' '}
-              <strong className="text-teal-500" title={estimate?.exact ? undefined : t('exportWizard.calculado_a_partir_de_una')}>
-                {estimate?.exact ? '' : '≈ '}
-                {geospatialService.formatBytes(estimate?.bytes ?? 0)}
-              </strong>
-            </span>
-          </div>
-          </>)}
+              {crsNotice && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{crsNotice}</span>
+                </div>
+              )}
+
+              {/* Output Summary */}
+              <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100 dark:bg-[#12151b] border border-zinc-200 dark:border-white/[0.08] text-[11px] font-mono tabular-nums">
+                <span>
+                  {t('exportWizard.registros_dos_puntos')} <strong className="text-sky-500">{exportCount}</strong>
+                </span>
+                <span>
+                  {estimate?.exact ? t('exportWizard.tamano') : t('exportWizard.tamano_estimado')}{' '}
+                  <strong className="text-teal-500" title={estimate?.exact ? undefined : t('exportWizard.calculado_a_partir_de_una')}>
+                    {estimate?.exact ? '' : '≈ '}
+                    {geospatialService.formatBytes(estimate?.bytes ?? 0)}
+                  </strong>
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Footer */}
@@ -662,7 +661,13 @@ export function ExportWizardModal() {
             className="flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#007AFF] hover:bg-[#0066d6] text-white text-xs font-medium disabled:opacity-40 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{exporting ? (progress !== null ? t('exportWizard.generando_pct', { pct: progress }) : t('exportWizard.generando')) : t('exportWizard.descargar', { format: format.toUpperCase() })}</span>
+            <span>
+              {exporting
+                ? progress !== null
+                  ? t('exportWizard.generando_pct', { pct: progress })
+                  : t('exportWizard.generando')
+                : t('exportWizard.descargar', { format: format.toUpperCase() })}
+            </span>
           </button>
         </div>
       </div>

@@ -39,20 +39,34 @@ export function CrsSelectModal() {
       }
       return { code: c.code, label: crsLabel(c.code), where };
     });
+    // `locale` is deliberate: it re-runs the memo so the cardinal-point labels follow the language (`t` itself is stable)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layer, locale]);
 
   if (!layer) return null;
   const keep = () => resolveCrsPrompt(layer.id, null);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="crs-select-title">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="crs-select-title"
+    >
       <div className="w-full max-w-lg rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#171a21] shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Compass className="w-4 h-4 text-sky-500" />
-            <h2 id="crs-select-title" className="font-display font-semibold text-sm text-zinc-900 dark:text-white">{t('crsSelect.en_que_huso_utm_esta', { name: layer.name })}</h2>
+            <h2 id="crs-select-title" className="font-display font-semibold text-sm text-zinc-900 dark:text-white">
+              {t('crsSelect.en_que_huso_utm_esta', { name: layer.name })}
+            </h2>
           </div>
-          <button type="button" onClick={keep} aria-label={t('crsSelect.cerrar_y_mantener_la_suposicion')} className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
+          <button
+            type="button"
+            onClick={keep}
+            aria-label={t('crsSelect.cerrar_y_mantener_la_suposicion')}
+            className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -83,12 +97,20 @@ export function CrsSelectModal() {
             ))}
           </div>
           {queue.length > 1 && (
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('crsSelect.quedan_capa_s_mas_por', { value: queue.length - 1 })}</p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {t('crsSelect.quedan_capa_s_mas_por', { value: queue.length - 1 })}
+            </p>
           )}
         </div>
 
         <div className="px-5 py-3 border-t border-zinc-200 dark:border-white/[0.08] flex justify-end gap-2 bg-zinc-50 dark:bg-[#13161c]">
-          <button type="button" onClick={keep} className="px-4 py-1.5 rounded-md border border-zinc-300 dark:border-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-white/[0.06]">{t('crsSelect.mantener', { crs: layer.crs })}</button>
+          <button
+            type="button"
+            onClick={keep}
+            className="px-4 py-1.5 rounded-md border border-zinc-300 dark:border-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+          >
+            {t('crsSelect.mantener', { crs: layer.crs })}
+          </button>
           <button
             type="button"
             onClick={() => resolveCrsPrompt(layer.id, choice || null)}

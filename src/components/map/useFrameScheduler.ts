@@ -26,7 +26,7 @@ export function useFrameScheduler(fn: () => void) {
         fnRef.current();
       },
     }),
-    []
+    [],
   );
 
   useEffect(
@@ -34,7 +34,7 @@ export function useFrameScheduler(fn: () => void) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     },
-    []
+    [],
   );
 
   return api;

@@ -12,25 +12,19 @@ export type LazyComponent<P> = ComponentType<P> & { preload: () => Promise<unkno
  */
 export function lazyNamed<M extends Record<string, unknown>, K extends keyof M & string>(
   loader: () => Promise<M>,
-  name: K
+  name: K,
 ): LazyComponent<M[K] extends ComponentType<infer P> ? P : never> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const factory = () => loader().then((m) => ({ default: m[name] as unknown as ComponentType<any> }));
   const Comp = lazy(factory);
-  return Object.assign(Comp, { preload: factory }) as unknown as LazyComponent<
-    M[K] extends ComponentType<infer P> ? P : never
-  >;
+  return Object.assign(Comp, { preload: factory }) as unknown as LazyComponent<M[K] extends ComponentType<infer P> ? P : never>;
 }
 
 /** Shown in a panel while its code is being fetched. */
 export function PanelFallback() {
   const { t } = useT();
   return (
-    <div
-      className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-500 dark:text-zinc-400"
-      role="status"
-      aria-live="polite"
-    >
+    <div className="flex items-center justify-center gap-2 py-10 text-xs text-zinc-500 dark:text-zinc-400" role="status" aria-live="polite">
       <Loader2 className="w-3.5 h-3.5 animate-spin" />
       {t('lazy.cargando')}
     </div>
@@ -65,14 +59,15 @@ export class LazyBoundary extends Component<BoundaryProps, BoundaryState> {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="m-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200 space-y-2" role="alert">
+      <div
+        className="m-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200 space-y-2"
+        role="alert"
+      >
         <div className="flex items-center gap-1.5 font-semibold">
           <AlertTriangle className="w-3.5 h-3.5" />
           {t('lazy.no_se_pudo_cargar_esta')}
         </div>
-        {!this.props.compact && (
-          <p>{t('lazy.puede_que_no_haya_conexion')}</p>
-        )}
+        {!this.props.compact && <p>{t('lazy.puede_que_no_haya_conexion')}</p>}
         <button
           type="button"
           onClick={() => window.location.reload()}

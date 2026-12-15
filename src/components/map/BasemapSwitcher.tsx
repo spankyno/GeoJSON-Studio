@@ -28,9 +28,19 @@ export const BasemapSwitcher = memo(function BasemapSwitcher() {
       </button>
 
       <div className="relative">
-        <button type="button" onClick={() => setOpen((v) => !v)} title={t('basemapSwitcher.seleccionar_estilo_de_mapa_base')} className={BTN}>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          title={t('basemapSwitcher.seleccionar_estilo_de_mapa_base')}
+          className={BTN}
+        >
           <MapIcon className="w-3.5 h-3.5 text-sky-500" />
-          <span className="hidden sm:inline">{(() => { const b = BASEMAPS.find((x) => x.id === basemap); return b ? basemapLabel(b) : t('common.mapa_base'); })()}</span>
+          <span className="hidden sm:inline">
+            {(() => {
+              const b = BASEMAPS.find((x) => x.id === basemap);
+              return b ? basemapLabel(b) : t('common.mapa_base');
+            })()}
+          </span>
         </button>
 
         {open && (

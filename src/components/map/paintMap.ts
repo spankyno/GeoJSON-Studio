@@ -3,27 +3,12 @@ import { resolveFeatureColor } from '../../core/style/classifier';
 import type { BasemapDef } from '../../core/basemaps';
 import type { GeoFeature, GeoLayer, Position } from '../../types/gis';
 import { getLayerIndex } from './layerIndex';
-import {
-  MapView,
-  Size,
-  hexToRgba,
-  screenToLonLat,
-  tileRange,
-  viewX,
-  viewY,
-  viewportBBoxInLayerCrs,
-} from './mapMath';
+import { MapView, Size, hexToRgba, screenToLonLat, tileRange, viewX, viewY, viewportBBoxInLayerCrs } from './mapMath';
 import { RasterTileCache } from './rasterTiles';
 
 type Ctx = CanvasRenderingContext2D;
 
-export function paintBackground(
-  ctx: Ctx,
-  size: Size,
-  bm: BasemapDef,
-  useBasemap: boolean,
-  theme: 'dark' | 'light'
-) {
+export function paintBackground(ctx: Ctx, size: Size, bm: BasemapDef, useBasemap: boolean, theme: 'dark' | 'light') {
   if (useBasemap && bm.kind === 'vector') {
     // The MapLibre map lives under this canvas: leave it transparent
     ctx.clearRect(0, 0, size.width, size.height);
@@ -40,14 +25,10 @@ export function paintRasterTiles(
   zoom: number,
   size: Size,
   cache: RasterTileCache,
-  onTileSettled: () => void
+  onTileSettled: () => void,
 ) {
   if (bm.kind !== 'raster' || !bm.tileUrl) return;
-  const { z, startCol, endCol, startRow, endRow, maxTile, tileScreenSize, topLeftX, topLeftY } = tileRange(
-    zoom,
-    center,
-    size
-  );
+  const { z, startCol, endCol, startRow, endRow, maxTile, tileScreenSize, topLeftX, topLeftY } = tileRange(zoom, center, size);
   for (let col = startCol; col <= endCol; col++) {
     for (let row = startRow; row <= endRow; row++) {
       if (row < 0 || row >= maxTile) continue;
@@ -56,13 +37,7 @@ export function paintRasterTiles(
       const img = cache.getReady(key);
       if (img) {
         ctx.globalAlpha = bm.tileAlpha ?? 1;
-        ctx.drawImage(
-          img,
-          col * tileScreenSize - topLeftX,
-          row * tileScreenSize - topLeftY,
-          tileScreenSize + 0.5,
-          tileScreenSize + 0.5
-        );
+        ctx.drawImage(img, col * tileScreenSize - topLeftX, row * tileScreenSize - topLeftY, tileScreenSize + 0.5, tileScreenSize + 0.5);
         ctx.globalAlpha = 1;
       } else if (!cache.has(key)) {
         cache.request(key, bm.tileUrl(z, normCol, row), onTileSettled);
@@ -80,12 +55,7 @@ export function paintGraticule(ctx: Ctx, view: MapView, bm: BasemapDef, isLight:
   const step = steps.find((s) => s >= rawStep) ?? 10;
 
   ctx.lineWidth = 1;
-  ctx.strokeStyle =
-    bm.id === 'topo-grid'
-      ? 'rgba(20, 184, 166, 0.16)'
-      : isLight
-        ? 'rgba(15, 23, 42, 0.08)'
-        : 'rgba(255, 255, 255, 0.055)';
+  ctx.strokeStyle = bm.id === 'topo-grid' ? 'rgba(20, 184, 166, 0.16)' : isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.055)';
   ctx.font = '10px "JetBrains Mono", monospace';
   ctx.fillStyle = isLight ? 'rgba(71, 85, 105, 0.7)' : 'rgba(148, 163, 184, 0.45)';
 

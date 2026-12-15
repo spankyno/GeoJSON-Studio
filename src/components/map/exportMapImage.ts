@@ -3,7 +3,7 @@ import type { MapCaptureOptions } from '../../services/mapCapture';
 import { vectorBasemapHandle } from './VectorBasemap';
 import { exportPixelSize, scaleAllowed, tileZoomOffset } from './exportScale';
 import { Size, computeScaleBar, tileRange } from './mapMath';
-import { paintBackground, paintRasterTiles } from './paintMap';
+import { paintRasterTiles } from './paintMap';
 import { RasterTileCache } from './rasterTiles';
 import { t } from '../../i18n';
 
@@ -38,9 +38,7 @@ export async function renderMapImage(p: ExportParams): Promise<Blob> {
   const { bm, useBasemap, size, opts } = p;
   const scale = opts.scale >= 1 ? opts.scale : 1;
   if (!scaleAllowed(size, scale)) {
-    throw new Error(
-      t('exportMapImage.la_imagen_a_superaria_el', { scale })
-    );
+    throw new Error(t('exportMapImage.la_imagen_a_superaria_el', { scale }));
   }
 
   // Let any pending view change (e.g. "fit to layer") reach the state
@@ -145,17 +143,11 @@ export async function renderMapImage(p: ExportParams): Promise<Blob> {
   const mime = opts.format === 'png' ? 'image/png' : 'image/jpeg';
   try {
     return await new Promise<Blob>((resolve, reject) => {
-      out.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error(t('exportMapImage.no_se_pudo_codificar_la')))),
-        mime,
-        opts.quality
-      );
+      out.toBlob((b) => (b ? resolve(b) : reject(new Error(t('exportMapImage.no_se_pudo_codificar_la')))), mime, opts.quality);
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'SecurityError') {
-      throw new Error(
-        t('exportMapImage.el_navegador_bloqueo_la_exportacion')
-      );
+      throw new Error(t('exportMapImage.el_navegador_bloqueo_la_exportacion'), { cause: err });
     }
     throw err;
   }

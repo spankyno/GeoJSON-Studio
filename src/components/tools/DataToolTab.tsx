@@ -1,15 +1,5 @@
 import { useRef, useState } from 'react';
-import {
-  Copy,
-  CopyMinus,
-  Filter,
-  FolderPlus,
-  HelpCircle,
-  RefreshCw,
-  Trash2,
-  X,
-} from 'lucide-react';
-import { dataOperationsService } from '../../services/dataOperationsService';
+import { Copy, CopyMinus, Filter, FolderPlus, HelpCircle, RefreshCw, Trash2, X } from 'lucide-react';
 import { filterAsync } from '../../services/geoWorkerClient';
 import { fileService } from '../../services/fileService';
 import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
@@ -76,7 +66,9 @@ export function DataToolTab() {
       let ok = false;
       if (condOp === 'isnull') ok = val === null || val === undefined || val === '';
       else if (condOp === 'contains')
-        ok = String(val ?? '').toLowerCase().includes(condVal.toLowerCase());
+        ok = String(val ?? '')
+          .toLowerCase()
+          .includes(condVal.toLowerCase());
       else if (condOp === '=') ok = String(val) === condVal;
       else if (condOp === '!=') ok = String(val) !== condVal;
       else if (condOp === '>') ok = Number(val) > Number(condVal);
@@ -105,11 +97,7 @@ export function DataToolTab() {
       addToast({ type: 'info', title: t('data.no_se_encontraron_registros_duplicad') });
       return;
     }
-    replaceActiveLayerFeatures(
-      unique,
-      t('data.eliminar_duplicados'),
-      t('data.duplicados_eliminados_detalle', { count: removed })
-    );
+    replaceActiveLayerFeatures(unique, t('data.eliminar_duplicados'), t('data.duplicados_eliminados_detalle', { count: removed }));
     addOperationLog({
       category: 'data',
       title: t('data.eliminar_registros_duplicados'),
@@ -148,12 +136,8 @@ export function DataToolTab() {
     <div className="space-y-4 text-xs">
       {/* Import GeoJSON/JSON */}
       <section className="space-y-2 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
-        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-          {t('data.importacion_de_datos')}
-        </h3>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-          {t('data.carga_uno_o_varios_archivos')}
-        </p>
+        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('data.importacion_de_datos')}</h3>
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">{t('data.carga_uno_o_varios_archivos')}</p>
         <input
           ref={fileRef}
           type="file"
@@ -178,12 +162,8 @@ export function DataToolTab() {
       {/* Selection & Record Actions */}
       <section className="space-y-2 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('data.gestion_de_registros')}
-          </h3>
-          <span className="text-[11px] font-mono tabular-nums text-sky-500">
-            {t('data.n_sel', { count: selectedFeatureIds.length })}
-          </span>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('data.gestion_de_registros')}</h3>
+          <span className="text-[11px] font-mono tabular-nums text-sky-500">{t('data.n_sel', { count: selectedFeatureIds.length })}</span>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
@@ -230,9 +210,7 @@ export function DataToolTab() {
 
       {/* Select by Condition */}
       <section className="space-y-2 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
-        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-          {t('data.seleccion_por_condicion')}
-        </h3>
+        <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('data.seleccion_por_condicion')}</h3>
         <div className="grid grid-cols-3 gap-1.5">
           <select
             value={condField}
@@ -282,9 +260,7 @@ export function DataToolTab() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-teal-500" />
-            <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-              {t('data.filtrado_avanzado_js')}
-            </h3>
+            <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('data.filtrado_avanzado_js')}</h3>
           </div>
           <button
             type="button"
@@ -313,14 +289,11 @@ export function DataToolTab() {
         {filteredFeatureIds !== null && (
           <div className="flex items-center justify-between px-2 py-1 rounded bg-teal-500/10 border border-teal-500/25 text-teal-600 dark:text-teal-300 text-[11px]">
             <span>
-              {t('data.filtro_activo')}{' '}<strong className="font-mono tabular-nums">{filteredFeatureIds.length}</strong> / {activeLayer.features.length}
+              {t('data.filtro_activo')} <strong className="font-mono tabular-nums">{filteredFeatureIds.length}</strong> /{' '}
+              {activeLayer.features.length}
             </span>
-            <button
-              type="button"
-              onClick={handleClearFilter}
-              className="hover:underline flex items-center gap-0.5"
-            >
-              <X className="w-3 h-3" />{' '}{t('data.quitar')}
+            <button type="button" onClick={handleClearFilter} className="hover:underline flex items-center gap-0.5">
+              <X className="w-3 h-3" /> {t('data.quitar')}
             </button>
           </div>
         )}
@@ -346,9 +319,7 @@ export function DataToolTab() {
 
         {showHelp && (
           <div className="p-2.5 rounded-md border border-zinc-200 dark:border-white/[0.08] bg-zinc-100/70 dark:bg-[#111317] space-y-1.5 text-[11px]">
-            <p className="font-medium text-zinc-700 dark:text-zinc-300">
-              {t('data.ejemplos_de_expresiones_validas')}
-            </p>
+            <p className="font-medium text-zinc-700 dark:text-zinc-300">{t('data.ejemplos_de_expresiones_validas')}</p>
             {FILTER_EXAMPLES.map((ex) => (
               <button
                 key={ex}

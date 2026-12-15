@@ -169,9 +169,7 @@ export function GeometryToolTab() {
       }
       exploded++;
       const base = getFeatureKey(f, idx);
-      parts.forEach((geometry, i) =>
-        out.push({ ...f, id: `${base}_${i + 1}`, properties: { ...f.properties }, geometry })
-      );
+      parts.forEach((geometry, i) => out.push({ ...f, id: `${base}_${i + 1}`, properties: { ...f.properties }, geometry }));
     });
     if (exploded === 0) {
       addToast({ type: 'info', title: t('geometry.sin_geometrias_multipart'), message: t('geometry.todas_las_geometrias_ya_son') });
@@ -180,28 +178,31 @@ export function GeometryToolTab() {
     replaceActiveLayerFeatures(
       out,
       t('geometry.separar_multipart'),
-      t('geometry.multipart_partes', { exploded, parts: out.length - activeLayer.features.length + exploded })
+      t('geometry.multipart_partes', { exploded, parts: out.length - activeLayer.features.length + exploded }),
     );
     addOperationLog({
       category: 'data',
       title: t('geometry.separar_multipart'),
-      detail: t('geometry.registros_separados_la_capa_pasa', { exploded, featuresCount: activeLayer.features.length, outCount: out.length }),
+      detail: t('geometry.registros_separados_la_capa_pasa', {
+        exploded,
+        featuresCount: activeLayer.features.length,
+        outCount: out.length,
+      }),
       status: 'success',
       affectedRecords: exploded,
     });
-    addToast({ type: 'success', title: t('geometry.multipart_separado'), message: t('geometry.registros_en_la_capa', { outCount: out.length }) });
+    addToast({
+      type: 'success',
+      title: t('geometry.multipart_separado'),
+      message: t('geometry.registros_en_la_capa', { outCount: out.length }),
+    });
   };
 
   const handleBuffer = async () => {
     const radius = Math.round(bufferRadius * 100) / 100;
     if (!startJob('buffer', t('geometry.buffer_de_m_sobre', { radius, name: activeLayer.name }))) return;
     try {
-      const res = await bufferAsync(
-        activeLayer.features,
-        activeLayer.crs,
-        { distanceM: radius, dissolve: bufferMerge },
-        setJobProgress
-      );
+      const res = await bufferAsync(activeLayer.features, activeLayer.crs, { distanceM: radius, dissolve: bufferMerge }, setJobProgress);
       if (res.features.length === 0) {
         addToast({
           type: 'warning',
@@ -231,7 +232,13 @@ export function GeometryToolTab() {
       addOperationLog({
         category: 'data',
         title: t('geometry.buffer'),
-        detail: t('geometry.m_sobre_poligono_s', { radius, name: activeLayer.name, featuresCount: res.features.length, value: bufferMerge ? t('geometry.solapes_unidos') : '', value2: issues.length ? ` · ${issues.join(', ')}` : '' }),
+        detail: t('geometry.m_sobre_poligono_s', {
+          radius,
+          name: activeLayer.name,
+          featuresCount: res.features.length,
+          value: bufferMerge ? t('geometry.solapes_unidos') : '',
+          value2: issues.length ? ` · ${issues.join(', ')}` : '',
+        }),
         status: issues.length ? 'warning' : 'success',
         affectedRecords: res.features.length,
       });
@@ -246,13 +253,12 @@ export function GeometryToolTab() {
     }
   };
 
-  const hasPolygons = activeLayer.features.some(
-    (f) => f.geometry?.type === 'Polygon' || f.geometry?.type === 'MultiPolygon'
-  );
+  const hasPolygons = activeLayer.features.some((f) => f.geometry?.type === 'Polygon' || f.geometry?.type === 'MultiPolygon');
 
   const handleDissolve = async () => {
     const field = dissolveField || null;
-    if (!startJob('dissolve', t('geometry.disolver_job', { name: activeLayer.name, field: field ? t('geometry.por', { field }) : '' }))) return;
+    if (!startJob('dissolve', t('geometry.disolver_job', { name: activeLayer.name, field: field ? t('geometry.por', { field }) : '' })))
+      return;
     try {
       const res = await dissolveAsync(activeLayer.features, field, setJobProgress);
       if (res.features.length === 0) {
@@ -280,7 +286,12 @@ export function GeometryToolTab() {
       addOperationLog({
         category: 'data',
         title: t('geometry.disolver'),
-        detail: t('geometry.poligonos', { merged: res.merged, featuresCount: res.features.length, value: field ? t('geometry.por_2', { field }) : '', value2: issues.length ? ` · ${issues.join(', ')}` : '' }),
+        detail: t('geometry.poligonos', {
+          merged: res.merged,
+          featuresCount: res.features.length,
+          value: field ? t('geometry.por_2', { field }) : '',
+          value2: issues.length ? ` · ${issues.join(', ')}` : '',
+        }),
         status: issues.length ? 'warning' : 'success',
         affectedRecords: res.merged,
       });
@@ -301,13 +312,9 @@ export function GeometryToolTab() {
       <section className="space-y-2 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
         <div className="flex items-center gap-1.5">
           <Crosshair className="w-3.5 h-3.5 text-sky-500" />
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('geometry.derivacion_geometrica')}
-          </h3>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('geometry.derivacion_geometrica')}</h3>
         </div>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-          {t('geometry.genera_nuevas_capas_derivadas_a')}
-        </p>
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{t('geometry.genera_nuevas_capas_derivadas_a')}</p>
 
         <div className="grid grid-cols-1 gap-1.5">
           <button
@@ -334,9 +341,7 @@ export function GeometryToolTab() {
       <section className="space-y-2.5 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
         <div className="flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-teal-500" />
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('geometry.area_de_influencia_buffer')}
-          </h3>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('geometry.area_de_influencia_buffer')}</h3>
         </div>
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -389,9 +394,7 @@ export function GeometryToolTab() {
       <section className="space-y-2 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
         <div className="flex items-center gap-1.5">
           <Compass className="w-3.5 h-3.5 text-sky-500" />
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('geometry.transformacion_de_proyeccion')}
-          </h3>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('geometry.transformacion_de_proyeccion')}</h3>
         </div>
         <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
           <span>{t('geometry.crs_origen')}</span>
@@ -429,7 +432,7 @@ export function GeometryToolTab() {
               replaceActiveLayerFeatures(
                 next,
                 t('geometry.reproyeccion', { from, to }),
-                t('geometry.geometrias_transformadas', { nextCount: next.length })
+                t('geometry.geometrias_transformadas', { nextCount: next.length }),
               );
               updateLayerCrs(activeLayer.id, to, { recordHistory: false }); // the features snapshot already holds the old CRS
               triggerFitBounds('active');
@@ -468,7 +471,11 @@ export function GeometryToolTab() {
               detail: t('geometry.sin_transformar_coordenadas', { crs: activeLayer.crs, to }),
               status: 'success',
             });
-            addToast({ type: 'success', title: t('geometry.crs_definido'), message: t('geometry.las_coordenadas_no_se_han', { value: crsLabel(to) }) });
+            addToast({
+              type: 'success',
+              title: t('geometry.crs_definido'),
+              message: t('geometry.las_coordenadas_no_se_han', { value: crsLabel(to) }),
+            });
           }}
           className="w-full py-1.5 rounded-md border border-dashed border-zinc-300 dark:border-white/15 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
         >

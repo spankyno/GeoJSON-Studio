@@ -10,10 +10,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div
-      className="fixed bottom-12 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"
-      aria-live="polite"
-    >
+    <div className="fixed bottom-12 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none" aria-live="polite">
       {toasts.map((toast) => {
         const icon =
           toast.type === 'success' ? (
@@ -34,11 +31,7 @@ export function ToastContainer() {
             <div className="mt-0.5">{icon}</div>
             <div className="flex-1 min-w-0">
               <div className="font-medium leading-tight">{toast.title}</div>
-              {toast.message && (
-                <div className="text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
-                  {toast.message}
-                </div>
-              )}
+              {toast.message && <div className="text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">{toast.message}</div>}
             </div>
             <button
               type="button"

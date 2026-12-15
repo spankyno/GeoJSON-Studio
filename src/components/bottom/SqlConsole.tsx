@@ -21,18 +21,7 @@ const MODEL_QUERIES = [
   },
 ];
 
-const SQL_KEYWORDS = [
-  'SELECT',
-  'UPDATE',
-  'DELETE',
-  'FROM',
-  'features',
-  'WHERE',
-  'SET',
-  'IS NULL',
-  'IS NOT NULL',
-  'LIKE',
-];
+const SQL_KEYWORDS = ['SELECT', 'UPDATE', 'DELETE', 'FROM', 'features', 'WHERE', 'SET', 'IS NULL', 'IS NOT NULL', 'LIKE'];
 
 function highlightSqlLine(line: string): React.ReactNode[] {
   const tokenRegex =
@@ -62,7 +51,7 @@ function highlightSqlLine(line: string): React.ReactNode[] {
     parts.push(
       <span key={`${match.index}-${token}`} className={cls}>
         {token}
-      </span>
+      </span>,
     );
     lastIdx = match.index + token.length;
   }
@@ -135,7 +124,7 @@ export function SqlConsole() {
       replaceActiveLayerFeatures(
         updatedFeatures,
         `SQL ${result.type}`,
-        t('sqlConsole.registros_afectados', { count: result.affectedCount })
+        t('sqlConsole.registros_afectados', { count: result.affectedCount }),
       );
     }
 
@@ -187,7 +176,7 @@ export function SqlConsole() {
         {showHelp && (
           <div className="p-2.5 border-b border-white/[0.08] bg-[#181c26] space-y-1.5 shrink-0">
             <div className="text-[11px] text-zinc-300 font-medium">
-              {t('sqlConsole.consultas_modelo_disponibles_sobre')}{' '}<code className="text-teal-400">features</code>:
+              {t('sqlConsole.consultas_modelo_disponibles_sobre')} <code className="text-teal-400">features</code>:
             </div>
             <div className="flex flex-wrap gap-1.5">
               {MODEL_QUERIES.map((q) => (
@@ -215,10 +204,7 @@ export function SqlConsole() {
 
           {/* Highlighted layer + transparent textarea */}
           <div className="relative flex-1 min-w-0">
-            <pre
-              aria-hidden="true"
-              className="p-2.5 m-0 whitespace-pre-wrap break-words pointer-events-none font-mono text-xs leading-5"
-            >
+            <pre aria-hidden="true" className="p-2.5 m-0 whitespace-pre-wrap break-words pointer-events-none font-mono text-xs leading-5">
               {lines.map((line, i) => (
                 <div key={i}>{line ? highlightSqlLine(line) : ' '}</div>
               ))}
@@ -261,9 +247,7 @@ export function SqlConsole() {
       {/* Right: Execution Output & Results */}
       <div className="lg:col-span-6 flex flex-col min-h-0 bg-white dark:bg-[#12151b]">
         <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-white/[0.08] flex items-center justify-between text-[11px] shrink-0">
-          <span className="font-semibold text-zinc-700 dark:text-zinc-200">
-            {t('sqlConsole.resultados_de_consulta')}
-          </span>
+          <span className="font-semibold text-zinc-700 dark:text-zinc-200">{t('sqlConsole.resultados_de_consulta')}</span>
           {lastSqlResult && (
             <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
               {t('sqlConsole.afectados_ms', { affected: lastSqlResult.affectedCount, ms: lastSqlResult.executionMs })}
@@ -283,9 +267,7 @@ export function SqlConsole() {
             </div>
           ) : lastSqlResult.type === 'SELECT' ? (
             lastSqlResult.rows.length === 0 ? (
-              <div className="py-6 text-center text-zinc-400">
-                {t('sqlConsole.la_consulta_select_devolvio_0')}
-              </div>
+              <div className="py-6 text-center text-zinc-400">{t('sqlConsole.la_consulta_select_devolvio_0')}</div>
             ) : (
               <table className="w-full border-collapse text-left font-mono text-[11px]">
                 <thead className="bg-zinc-100 dark:bg-[#1a1e26] text-zinc-600 dark:text-zinc-300">
@@ -301,15 +283,8 @@ export function SqlConsole() {
                   {lastSqlResult.rows.map((row, idx) => (
                     <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-white/[0.03]">
                       {lastSqlResult.columns.map((c) => (
-                        <td
-                          key={c}
-                          className="px-2 py-1 border border-zinc-200/70 dark:border-white/[0.06] tabular-nums"
-                        >
-                          {row[c] === null || row[c] === undefined ? (
-                            <span className="italic text-zinc-400">null</span>
-                          ) : (
-                            String(row[c])
-                          )}
+                        <td key={c} className="px-2 py-1 border border-zinc-200/70 dark:border-white/[0.06] tabular-nums">
+                          {row[c] === null || row[c] === undefined ? <span className="italic text-zinc-400">null</span> : String(row[c])}
                         </td>
                       ))}
                     </tr>

@@ -1,14 +1,5 @@
 import { useMemo, useRef, useState, useCallback } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Columns3,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Search, Trash2 } from 'lucide-react';
 import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { PropertyValue } from '../../types/gis';
@@ -43,20 +34,12 @@ export function AttributeTable() {
   const [scrollTop, setScrollTop] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const ROW_H = 32;
-  const [editingCell, setEditingCell] = useState<{ key: string; col: string; value: string } | null>(
-    null
-  );
+  const [editingCell, setEditingCell] = useState<{ key: string; col: string; value: string } | null>(null);
 
-  const visibleColumns = useMemo(
-    () => allColumns.filter((c) => !hiddenCols.has(c)),
-    [allColumns, hiddenCols]
-  );
+  const visibleColumns = useMemo(() => allColumns.filter((c) => !hiddenCols.has(c)), [allColumns, hiddenCols]);
 
   const selectedSet = useMemo(() => new Set(selectedFeatureIds), [selectedFeatureIds]);
-  const filteredSet = useMemo(
-    () => (filteredFeatureIds ? new Set(filteredFeatureIds) : null),
-    [filteredFeatureIds]
-  );
+  const filteredSet = useMemo(() => (filteredFeatureIds ? new Set(filteredFeatureIds) : null), [filteredFeatureIds]);
 
   const processedRows = useMemo(() => {
     if (!activeLayer) return [];
@@ -79,8 +62,8 @@ export function AttributeTable() {
         Object.values(item.feature.properties ?? {}).some((v) =>
           String(v ?? '')
             .toLowerCase()
-            .includes(q)
-        )
+            .includes(q),
+        ),
       );
     }
 
@@ -95,9 +78,7 @@ export function AttributeTable() {
         if (typeof av === 'number' && typeof bv === 'number') {
           return dir === 'asc' ? av - bv : bv - av;
         }
-        return dir === 'asc'
-          ? compareText(av, bv)
-          : compareText(bv, av);
+        return dir === 'asc' ? compareText(av, bv) : compareText(bv, av);
       });
     }
 
@@ -108,7 +89,6 @@ export function AttributeTable() {
   const onBodyScroll = useCallback(() => {
     if (bodyRef.current) setScrollTop(bodyRef.current.scrollTop);
   }, []);
-
 
   if (!activeLayer) {
     return (
@@ -121,9 +101,7 @@ export function AttributeTable() {
   const pageSize = preferences.tablePageSize || 25;
   const totalPages = Math.max(1, Math.ceil(processedRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pageRows = useVirtual
-    ? processedRows
-    : processedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pageRows = useVirtual ? processedRows : processedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
   const viewportH = 360;
   const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_H) - 5) : 0;
   const visibleCount = useVirtual ? Math.ceil(viewportH / ROW_H) + 10 : pageRows.length;
@@ -131,7 +109,6 @@ export function AttributeTable() {
   const windowRows = useVirtual ? pageRows.slice(startIdx, endIdx) : pageRows;
   const topPad = useVirtual ? startIdx * ROW_H : 0;
   const bottomPad = useVirtual ? Math.max(0, (pageRows.length - endIdx) * ROW_H) : 0;
-
 
   const toggleSort = (col: string) => {
     setSortConfig((prev) => {
@@ -168,8 +145,7 @@ export function AttributeTable() {
     setEditingCell(null);
   };
 
-  const allOnPageSelected =
-    pageRows.length > 0 && pageRows.every((r) => selectedSet.has(r.key));
+  const allOnPageSelected = pageRows.length > 0 && pageRows.every((r) => selectedSet.has(r.key));
 
   return (
     <div className="h-full flex flex-col text-xs">
@@ -219,7 +195,8 @@ export function AttributeTable() {
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums hidden sm:inline">
-            {t('attributeTable.n_registros', { count: processedRows.length })}{useVirtual ? t('attributeTable.virtual_suffix') : ''}
+            {t('attributeTable.n_registros', { count: processedRows.length })}
+            {useVirtual ? t('attributeTable.virtual_suffix') : ''}
           </span>
 
           {/* Columns Visibility Popover */}
@@ -261,7 +238,9 @@ export function AttributeTable() {
           </div>
 
           {/* Pagination (hidden in virtual mode) */}
-          <div className={`flex items-center gap-1 text-[11px] font-mono tabular-nums ${useVirtual ? 'opacity-40 pointer-events-none' : ''}`}>
+          <div
+            className={`flex items-center gap-1 text-[11px] font-mono tabular-nums ${useVirtual ? 'opacity-40 pointer-events-none' : ''}`}
+          >
             <button
               type="button"
               disabled={safePage <= 1}
@@ -286,15 +265,9 @@ export function AttributeTable() {
       </div>
 
       {/* Table Scroll Container */}
-      <div
-        className="flex-1 overflow-auto bg-white dark:bg-[#12151b]"
-        ref={bodyRef}
-        onScroll={useVirtual ? onBodyScroll : undefined}
-      >
+      <div className="flex-1 overflow-auto bg-white dark:bg-[#12151b]" ref={bodyRef} onScroll={useVirtual ? onBodyScroll : undefined}>
         {pageRows.length === 0 ? (
-          <div className="py-10 text-center text-xs text-zinc-400">
-            {t('attributeTable.no_hay_registros_que_coincidan')}
-          </div>
+          <div className="py-10 text-center text-xs text-zinc-400">{t('attributeTable.no_hay_registros_que_coincidan')}</div>
         ) : (
           <table className="w-full border-collapse text-left">
             <thead className="sticky top-0 z-10 bg-zinc-100 dark:bg-[#1a1e26] border-b border-zinc-200 dark:border-white/[0.08] text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
@@ -305,9 +278,7 @@ export function AttributeTable() {
                     checked={allOnPageSelected}
                     onChange={(e) => {
                       if (e.target.checked) {
-                        const merged = Array.from(
-                          new Set([...selectedFeatureIds, ...pageRows.map((r) => r.key)])
-                        );
+                        const merged = Array.from(new Set([...selectedFeatureIds, ...pageRows.map((r) => r.key)]));
                         setSelectedFeatureIds(merged);
                       } else {
                         const pageSet = new Set(pageRows.map((r) => r.key));
@@ -377,9 +348,7 @@ export function AttributeTable() {
                       setInspectedFeatureKey(key);
                     }}
                     className={`cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-sky-500/12 dark:bg-sky-500/15'
-                        : 'hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
+                      isSelected ? 'bg-sky-500/12 dark:bg-sky-500/15' : 'hover:bg-zinc-50 dark:hover:bg-white/[0.03]'
                     }`}
                   >
                     <td
@@ -398,8 +367,7 @@ export function AttributeTable() {
                     </td>
                     {visibleColumns.map((col) => {
                       const val = feature.properties?.[col];
-                      const isEditing =
-                        editingCell?.key === key && editingCell?.col === col;
+                      const isEditing = editingCell?.key === key && editingCell?.col === col;
                       const isNumeric = typeof val === 'number';
                       return (
                         <td
@@ -423,9 +391,7 @@ export function AttributeTable() {
                               autoFocus
                               value={editingCell.value}
                               onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                setEditingCell({ ...editingCell, value: e.target.value })
-                              }
+                              onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
                               onBlur={commitCellEdit}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') commitCellEdit();
@@ -436,19 +402,14 @@ export function AttributeTable() {
                           ) : val === null || val === undefined ? (
                             <span className="italic text-zinc-400 dark:text-zinc-600">null</span>
                           ) : typeof val === 'boolean' ? (
-                            <span className={val ? 'text-teal-500' : 'text-zinc-400'}>
-                              {String(val)}
-                            </span>
+                            <span className={val ? 'text-teal-500' : 'text-zinc-400'}>{String(val)}</span>
                           ) : (
                             <span className="text-zinc-800 dark:text-zinc-200">{String(val)}</span>
                           )}
                         </td>
                       );
                     })}
-                    <td
-                      className="px-2 py-1.5 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="px-2 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={activeLayer.locked}

@@ -8,9 +8,7 @@ export const vectorBasemapHandle: { map: MapLibreMap | null } = { map: null };
 let libPromise: Promise<typeof import('maplibre-gl')> | null = null;
 function loadMapLibre() {
   // Loaded on demand: ~800 KB that only users of a vector basemap need to download
-  libPromise ??= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]).then(
-    ([lib]) => lib
-  );
+  libPromise ??= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]).then(([lib]) => lib);
   return libPromise;
 }
 
@@ -81,6 +79,8 @@ export function VectorBasemap({ styleUrl, center, zoom, onError }: Props) {
       map?.remove();
       mapRef.current = null;
     };
+    // `t` is a stable module function, not state: the map must not be rebuilt when the language changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleUrl]);
 
   useEffect(() => {

@@ -9,9 +9,7 @@ export function OperationsConsole() {
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-[#12151b] p-2.5 space-y-1.5 text-xs">
       {operationsLog.length === 0 ? (
-        <div className="py-8 text-center text-zinc-400">
-          {t('operationsConsole.sin_operaciones_registradas_todavia')}
-        </div>
+        <div className="py-8 text-center text-zinc-400">{t('operationsConsole.sin_operaciones_registradas_todavia')}</div>
       ) : (
         operationsLog.map((op) => {
           const icon =
@@ -32,15 +30,9 @@ export function OperationsConsole() {
             >
               <div className="flex items-center gap-2 min-w-0">
                 {icon}
-                <span className="font-mono text-[10px] text-zinc-400 tabular-nums shrink-0">
-                  {op.timestamp}
-                </span>
-                <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                  {op.title}
-                </span>
-                <span className="text-zinc-500 dark:text-zinc-400 truncate hidden sm:inline">
-                  · {op.detail}
-                </span>
+                <span className="font-mono text-[10px] text-zinc-400 tabular-nums shrink-0">{op.timestamp}</span>
+                <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">{op.title}</span>
+                <span className="text-zinc-500 dark:text-zinc-400 truncate hidden sm:inline">· {op.detail}</span>
               </div>
 
               {op.affectedRecords !== undefined && (

@@ -1,11 +1,4 @@
-import {
-  Activity,
-  BarChart2,
-  History,
-  Table,
-  TerminalSquare,
-  ChevronDown,
-} from 'lucide-react';
+import { Activity, BarChart2, History, Table, TerminalSquare, ChevronDown } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { BottomPanelTab } from '../../types/gis';
 import { AttributeTable } from '../bottom/AttributeTable';
@@ -61,17 +54,10 @@ export function BottomDataPanel() {
             <div className="flex items-center gap-2 text-[11px] text-sky-500">
               <span className="truncate max-w-[160px]">{progressTask.title}</span>
               <div className="w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
-                <div
-                  className="h-full bg-sky-500 transition-all"
-                  style={{ width: `${progressTask.progress}%` }}
-                />
+                <div className="h-full bg-sky-500 transition-all" style={{ width: `${progressTask.progress}%` }} />
               </div>
               {progressTask.cancellable && (
-                <button
-                  type="button"
-                  onClick={cancelProgressTask}
-                  className="text-[10px] text-rose-400 hover:underline"
-                >
+                <button type="button" onClick={cancelProgressTask} className="text-[10px] text-rose-400 hover:underline">
                   {t('common.cancelar')}
                 </button>
               )}

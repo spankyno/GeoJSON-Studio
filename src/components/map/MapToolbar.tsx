@@ -15,8 +15,7 @@ const TOOLS: Array<{ id: MapTool; label: MessageKey; icon: React.ReactNode }> = 
 
 const GROUP =
   'flex flex-col p-1 rounded-lg border border-zinc-200 dark:border-white/10 bg-white/95 dark:bg-[#171a21]/95 backdrop-blur-sm shadow-md';
-const ACTION =
-  'p-2 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors';
+const ACTION = 'p-2 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors';
 
 interface Props {
   onToolChange: () => void;

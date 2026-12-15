@@ -139,12 +139,8 @@ export function LeftLayerPanel() {
       <div className="h-10 px-3 flex items-center justify-between border-b border-zinc-200 dark:border-white/[0.08] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-          <h2 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-            {t('leftLayer.explorador_de_capas')}
-          </h2>
-          <span className="text-[11px] font-mono tabular-nums text-zinc-400">
-            ({layers.length})
-          </span>
+          <h2 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">{t('leftLayer.explorador_de_capas')}</h2>
+          <span className="text-[11px] font-mono tabular-nums text-zinc-400">({layers.length})</span>
         </div>
         <button
           type="button"
@@ -162,12 +158,8 @@ export function LeftLayerPanel() {
         {layers.length === 0 ? (
           <div className="py-12 px-4 text-center">
             <Layers className="w-8 h-8 mx-auto text-zinc-400 dark:text-zinc-600 mb-2" />
-            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
-              {t('leftLayer.no_hay_capas_cargadas')}
-            </p>
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1 mb-3">
-              {t('leftLayer.importa_archivos_geojson_o_crea')}
-            </p>
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">{t('leftLayer.no_hay_capas_cargadas')}</p>
+            <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1 mb-3">{t('leftLayer.importa_archivos_geojson_o_crea')}</p>
             <button
               type="button"
               onClick={() => addEmptyLayer()}
@@ -225,9 +217,7 @@ export function LeftLayerPanel() {
                           startRename(layer);
                         }}
                         className={`text-xs font-medium truncate ${
-                          isActive
-                            ? 'text-zinc-950 dark:text-white'
-                            : 'text-zinc-700 dark:text-zinc-300'
+                          isActive ? 'text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300'
                         } ${!layer.visible ? 'opacity-50' : ''}`}
                       >
                         {layer.name}
@@ -246,11 +236,7 @@ export function LeftLayerPanel() {
                       title={layer.visible ? t('leftLayer.ocultar_capa') : t('leftLayer.mostrar_capa')}
                       className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.08]"
                     >
-                      {layer.visible ? (
-                        <Eye className="w-3.5 h-3.5" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5 opacity-50" />
-                      )}
+                      {layer.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 opacity-50" />}
                     </button>
                     <button
                       type="button"
@@ -260,16 +246,10 @@ export function LeftLayerPanel() {
                       }}
                       title={layer.locked ? t('leftLayer.desbloquear_capa') : t('leftLayer.bloquear_capa')}
                       className={`p-1 rounded hover:bg-zinc-200/60 dark:hover:bg-white/[0.08] ${
-                        layer.locked
-                          ? 'text-amber-500'
-                          : 'text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100'
+                        layer.locked ? 'text-amber-500' : 'text-zinc-400 opacity-0 group-hover:opacity-100 focus:opacity-100'
                       }`}
                     >
-                      {layer.locked ? (
-                        <Lock className="w-3.5 h-3.5" />
-                      ) : (
-                        <Unlock className="w-3.5 h-3.5" />
-                      )}
+                      {layer.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                     </button>
                     <button
                       type="button"
@@ -289,12 +269,9 @@ export function LeftLayerPanel() {
                 {/* Unboxed metadata line */}
                 <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 pl-4">
                   <span className="truncate">
-                    {layer.geometryType} ·{' '}
-                    <span className="font-mono tabular-nums">{layer.features.length}</span>{' '}{t('common.reg')}
+                    {layer.geometryType} · <span className="font-mono tabular-nums">{layer.features.length}</span> {t('common.reg')}
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500">
-                    {layer.crs}
-                  </span>
+                  <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500">{layer.crs}</span>
                 </div>
 
                 {/* Active layer style quick controls */}
@@ -320,9 +297,7 @@ export function LeftLayerPanel() {
                       ))}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-zinc-400 tabular-nums">
-                        {Math.round(layer.opacity * 100)}%
-                      </span>
+                      <span className="text-[10px] text-zinc-400 tabular-nums">{Math.round(layer.opacity * 100)}%</span>
                       <input
                         type="range"
                         min={0.1}
@@ -346,9 +321,7 @@ export function LeftLayerPanel() {
       <div className="p-3 border-t border-zinc-200 dark:border-white/[0.08] bg-zinc-100/70 dark:bg-[#13161c] text-[11px] shrink-0 space-y-1.5">
         <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300 font-medium">
           <span>{t('leftLayer.sistema_de_referencia')}</span>
-          <span className="font-mono text-sky-600 dark:text-sky-400">
-            {activeLayer?.crs ?? 'EPSG:4326'}
-          </span>
+          <span className="font-mono text-sky-600 dark:text-sky-400">{activeLayer?.crs ?? 'EPSG:4326'}</span>
         </div>
         {activeLayer ? (
           <>
@@ -359,8 +332,12 @@ export function LeftLayerPanel() {
               </span>
             </div>
             {activeBBox && (
-              <div className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 truncate" title={`BBox: [${activeBBox.map((n) => n.toFixed(4)).join(', ')}]`}>
-                {t('leftLayer.ext')}{' '}{activeBBox[0].toFixed(3)}, {activeBBox[1].toFixed(3)} → {activeBBox[2].toFixed(3)}, {activeBBox[3].toFixed(3)}
+              <div
+                className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 truncate"
+                title={`BBox: [${activeBBox.map((n) => n.toFixed(4)).join(', ')}]`}
+              >
+                {t('leftLayer.ext')} {activeBBox[0].toFixed(3)}, {activeBBox[1].toFixed(3)} → {activeBBox[2].toFixed(3)},{' '}
+                {activeBBox[3].toFixed(3)}
               </div>
             )}
           </>

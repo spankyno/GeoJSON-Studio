@@ -108,11 +108,7 @@ export function TopBar() {
                 onBlur={commitProjectName}
                 className="px-2 py-0.5 text-xs font-medium rounded border border-sky-500 bg-zinc-50 dark:bg-[#111317] text-zinc-900 dark:text-zinc-100 outline-none w-48"
               />
-              <button
-                type="submit"
-                className="p-1 text-sky-500 hover:text-sky-400"
-                title={t('topBar.confirmar_nombre')}
-              >
+              <button type="submit" className="p-1 text-sky-500 hover:text-sky-400" title={t('topBar.confirmar_nombre')}>
                 <Check className="w-3.5 h-3.5" />
               </button>
             </form>
@@ -182,9 +178,7 @@ export function TopBar() {
           onClick={undo}
           disabled={past.length === 0}
           title={
-            past.length > 0
-              ? t('topBar.deshacer_label', { label: past[past.length - 1].label })
-              : t('topBar.nada_que_deshacer_ctrl_z')
+            past.length > 0 ? t('topBar.deshacer_label', { label: past[past.length - 1].label }) : t('topBar.nada_que_deshacer_ctrl_z')
           }
           className="p-1.5 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors"
           aria-label={t('common.deshacer')}
@@ -196,11 +190,7 @@ export function TopBar() {
           type="button"
           onClick={redo}
           disabled={future.length === 0}
-          title={
-            future.length > 0
-              ? t('topBar.rehacer_label', { label: future[0].label })
-              : t('topBar.nada_que_rehacer_ctrl_y')
-          }
+          title={future.length > 0 ? t('topBar.rehacer_label', { label: future[0].label }) : t('topBar.nada_que_rehacer_ctrl_y')}
           className="p-1.5 rounded-md text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none transition-colors"
           aria-label={t('common.rehacer')}
         >
@@ -276,11 +266,7 @@ export function TopBar() {
           className="p-1.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
           aria-label={t('topBar.cambiar_tema')}
         >
-          {theme === 'dark' ? (
-            <Sun className="w-4 h-4 text-amber-400" />
-          ) : (
-            <Moon className="w-4 h-4 text-zinc-700" />
-          )}
+          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-700" />}
         </button>
       </div>
     </header>

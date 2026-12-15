@@ -16,9 +16,7 @@ export function PreferencesModal() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div className="w-full max-w-lg rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#171a21] shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-white/[0.08] flex items-center justify-between">
-          <h2 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">
-            {t('preferences.preferencias_del_entorno')}
-          </h2>
+          <h2 className="font-display font-semibold text-sm text-zinc-900 dark:text-white">{t('preferences.preferencias_del_entorno')}</h2>
           <button
             type="button"
             onClick={() => setActiveModal(null)}
@@ -50,17 +48,13 @@ export function PreferencesModal() {
           {/* Theme & CRS */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1.5">
-                {t('preferences.tema_de_interfaz')}
-              </label>
+              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1.5">{t('preferences.tema_de_interfaz')}</label>
               <div className="grid grid-cols-2 gap-1.5 p-1 rounded-md bg-zinc-100 dark:bg-[#111317]">
                 <button
                   type="button"
                   onClick={() => setTheme('dark')}
                   className={`py-1.5 rounded text-[11px] font-medium ${
-                    theme === 'dark'
-                      ? 'bg-[#222733] text-white shadow-xs'
-                      : 'text-zinc-500'
+                    theme === 'dark' ? 'bg-[#222733] text-white shadow-xs' : 'text-zinc-500'
                   }`}
                 >
                   {t('preferences.oscuro')}
@@ -69,9 +63,7 @@ export function PreferencesModal() {
                   type="button"
                   onClick={() => setTheme('light')}
                   className={`py-1.5 rounded text-[11px] font-medium ${
-                    theme === 'light'
-                      ? 'bg-white text-zinc-900 shadow-xs'
-                      : 'text-zinc-500'
+                    theme === 'light' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500'
                   }`}
                 >
                   {t('preferences.claro')}
@@ -80,9 +72,7 @@ export function PreferencesModal() {
             </div>
 
             <div>
-              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1.5">
-                {t('preferences.crs_predeterminado')}
-              </label>
+              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1.5">{t('preferences.crs_predeterminado')}</label>
               <select
                 value={preferences.defaultCrs}
                 onChange={(e) => updatePreferences({ defaultCrs: e.target.value })}
@@ -97,24 +87,18 @@ export function PreferencesModal() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1">
-                {t('preferences.precision_de_coordenadas')}
-              </label>
+              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1">{t('preferences.precision_de_coordenadas')}</label>
               <input
                 type="number"
                 min={2}
                 max={9}
                 value={preferences.coordinatePrecision}
-                onChange={(e) =>
-                  updatePreferences({ coordinatePrecision: Number(e.target.value) || 6 })
-                }
+                onChange={(e) => updatePreferences({ coordinatePrecision: Number(e.target.value) || 6 })}
                 className="w-full px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111317] font-mono tabular-nums outline-none"
               />
             </div>
             <div>
-              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1">
-                {t('preferences.filas_por_pagina_tabla')}
-              </label>
+              <label className="block font-medium text-zinc-600 dark:text-zinc-300 mb-1">{t('preferences.filas_por_pagina_tabla')}</label>
               <select
                 value={preferences.tablePageSize}
                 onChange={(e) => updatePreferences({ tablePageSize: Number(e.target.value) })}
@@ -131,9 +115,7 @@ export function PreferencesModal() {
           {/* Toggles */}
           <div className="space-y-2.5 pt-2 border-t border-zinc-200 dark:border-white/[0.08]">
             <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-zinc-700 dark:text-zinc-300">
-                {t('preferences.confirmar_operaciones_destructivas_e')}
-              </span>
+              <span className="text-zinc-700 dark:text-zinc-300">{t('preferences.confirmar_operaciones_destructivas_e')}</span>
               <input
                 type="checkbox"
                 checked={preferences.confirmDestructive}
@@ -142,9 +124,7 @@ export function PreferencesModal() {
               />
             </label>
             <label className="flex items-center justify-between cursor-pointer">
-              <span className="text-zinc-700 dark:text-zinc-300">
-                {t('preferences.mostrar_vertices_en_geometrias_selec')}
-              </span>
+              <span className="text-zinc-700 dark:text-zinc-300">{t('preferences.mostrar_vertices_en_geometrias_selec')}</span>
               <input
                 type="checkbox"
                 checked={preferences.showVertexHandles}
@@ -156,9 +136,7 @@ export function PreferencesModal() {
 
           {/* Keyboard Shortcuts */}
           <div className="pt-2 border-t border-zinc-200 dark:border-white/[0.08] space-y-2">
-            <div className="font-semibold text-zinc-700 dark:text-zinc-200">
-              {t('preferences.atajos_de_teclado')}
-            </div>
+            <div className="font-semibold text-zinc-700 dark:text-zinc-200">{t('preferences.atajos_de_teclado')}</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
               {[
                 [t('preferences.guardar_localmente'), 'Ctrl + S'],
@@ -180,9 +158,7 @@ export function PreferencesModal() {
 
           {/* Demo Reset */}
           <div className="pt-2 border-t border-zinc-200 dark:border-white/[0.08] flex items-center justify-between">
-            <span className="text-zinc-500 dark:text-zinc-400">
-              {t('preferences.restaurar_capas_de_demostracion_inic')}
-            </span>
+            <span className="text-zinc-500 dark:text-zinc-400">{t('preferences.restaurar_capas_de_demostracion_inic')}</span>
             <button
               type="button"
               onClick={() => {

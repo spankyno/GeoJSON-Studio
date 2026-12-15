@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, Hash, Play } from 'lucide-react';
 import { dataOperationsService } from '../../services/dataOperationsService';
-import { collectLayerPropertyKeys, getFeatureKey } from '../../services/geospatialService';
+import { collectLayerPropertyKeys } from '../../services/geospatialService';
 import { useStudioStore } from '../../store/useStudioStore';
 import { useT } from '../../i18n/react';
 import { Trans } from '../../i18n/Trans';
@@ -19,9 +19,7 @@ export function FieldsToolTab() {
   const allFields = collectLayerPropertyKeys(activeLayer);
   const numericFields = useMemo(() => {
     if (!activeLayer) return [];
-    return allFields.filter((field) =>
-      activeLayer.features.some((f) => typeof f.properties?.[field] === 'number')
-    );
+    return allFields.filter((field) => activeLayer.features.some((f) => typeof f.properties?.[field] === 'number'));
   }, [activeLayer, allFields]);
 
   // Field calculator state
@@ -54,7 +52,7 @@ export function FieldsToolTab() {
       expression,
       scope: calcScope,
     },
-    selectedSet
+    selectedSet,
   );
 
   const truncPreview = dataOperationsService.applyDecimalTruncation(
@@ -65,7 +63,7 @@ export function FieldsToolTab() {
       method: truncMethod,
       scope: truncScope,
     },
-    selectedSet
+    selectedSet,
   );
 
   const handleApplyFieldCalc = () => {
@@ -80,12 +78,15 @@ export function FieldsToolTab() {
     replaceActiveLayerFeatures(
       calcPreview.updatedFeatures,
       t('fields.calculadora_de_campos', { calcMode }),
-      t('fields.operacion_aplicada_sobre_el_campo', { calcMode, activeTargetField })
+      t('fields.operacion_aplicada_sobre_el_campo', { calcMode, activeTargetField }),
     );
     addOperationLog({
       category: 'fields',
       title: t('fields.calculadora_de_campos', { calcMode }),
-      detail: t('fields.campo_procesado', { field: activeTargetField, scope: calcScope === 'all' ? t('fields.todos') : t('fields.seleccion') }),
+      detail: t('fields.campo_procesado', {
+        field: activeTargetField,
+        scope: calcScope === 'all' ? t('fields.todos') : t('fields.seleccion'),
+      }),
       status: 'success',
       affectedRecords: activeLayer.features.length,
     });
@@ -100,7 +101,7 @@ export function FieldsToolTab() {
     replaceActiveLayerFeatures(
       truncPreview.updatedFeatures,
       t('fields.de_decimales', { value: truncMethod === 'round' ? t('fields.redondeo') : t('fields.truncado') }),
-      t('fields.campo_ajustado', { field: truncField, decimals: truncDecimals })
+      t('fields.campo_ajustado', { field: truncField, decimals: truncDecimals }),
     );
     addOperationLog({
       category: 'fields',
@@ -122,9 +123,7 @@ export function FieldsToolTab() {
       <section className="space-y-2.5 pb-4 border-b border-zinc-200 dark:border-white/[0.08]">
         <div className="flex items-center gap-1.5">
           <Calculator className="w-3.5 h-3.5 text-sky-500" />
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('fields.calculadora_de_campos_2')}
-          </h3>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('fields.calculadora_de_campos_2')}</h3>
         </div>
 
         {/* Mode Tabs */}
@@ -155,9 +154,7 @@ export function FieldsToolTab() {
 
         {calcMode === 'create' ? (
           <div>
-            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              {t('fields.nombre_del_nuevo_campo')}
-            </label>
+            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">{t('fields.nombre_del_nuevo_campo')}</label>
             <input
               type="text"
               value={fieldName}
@@ -167,9 +164,7 @@ export function FieldsToolTab() {
           </div>
         ) : (
           <div>
-            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              {t('fields.campo_existente')}
-            </label>
+            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">{t('fields.campo_existente')}</label>
             <select
               value={existingField}
               onChange={(e) => setExistingField(e.target.value)}
@@ -186,9 +181,7 @@ export function FieldsToolTab() {
 
         {calcMode === 'rename' && (
           <div>
-            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              {t('fields.nuevo_nombre')}
-            </label>
+            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">{t('fields.nuevo_nombre')}</label>
             <input
               type="text"
               value={targetRename}
@@ -201,9 +194,7 @@ export function FieldsToolTab() {
 
         {calcMode === 'cast' && (
           <div>
-            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              {t('fields.convertir_tipo_de_dato_a')}
-            </label>
+            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">{t('fields.convertir_tipo_de_dato_a')}</label>
             <select
               value={targetType}
               onChange={(e) => setTargetType(e.target.value as typeof targetType)}
@@ -219,7 +210,9 @@ export function FieldsToolTab() {
         {(calcMode === 'create' || calcMode === 'update') && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-              <span><Trans k="fields.expresion_js_p" tags={{ code: (c) => <code className="text-sky-500">{c}</code> }} /></span>
+              <span>
+                <Trans k="fields.expresion_js_p" tags={{ code: (c) => <code className="text-sky-500">{c}</code> }} />
+              </span>
             </div>
             <textarea
               rows={2}
@@ -262,12 +255,7 @@ export function FieldsToolTab() {
           <span className="text-zinc-500 dark:text-zinc-400">{t('fields.aplicar_a')}</span>
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1 cursor-pointer">
-              <input
-                type="radio"
-                checked={calcScope === 'all'}
-                onChange={() => setCalcScope('all')}
-                className="accent-sky-500"
-              />
+              <input type="radio" checked={calcScope === 'all'} onChange={() => setCalcScope('all')} className="accent-sky-500" />
               <span>{t('fields.todos_2', { featuresCount: activeLayer.features.length })}</span>
             </label>
             <label className="flex items-center gap-1 cursor-pointer">
@@ -278,16 +266,16 @@ export function FieldsToolTab() {
                 onChange={() => setCalcScope('selected')}
                 className="accent-sky-500"
               />
-              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>{t('fields.seleccion_2', { selectedFeatureIdsCount: selectedFeatureIds.length })}</span>
+              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>
+                {t('fields.seleccion_2', { selectedFeatureIdsCount: selectedFeatureIds.length })}
+              </span>
             </label>
           </div>
         </div>
 
         {/* Preview Box */}
         {calcPreview.error ? (
-          <div className="p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-500 text-[11px]">
-            {calcPreview.error}
-          </div>
+          <div className="p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-500 text-[11px]">{calcPreview.error}</div>
         ) : (
           calcMode !== 'delete' && (
             <div className="p-2 rounded-md border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#12151b] space-y-1">
@@ -295,15 +283,10 @@ export function FieldsToolTab() {
                 {t('fields.previsualizacion_primeros_3_registro')}
               </div>
               {calcPreview.previewValues.slice(0, 3).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between text-[11px] font-mono tabular-nums"
-                >
+                <div key={item.id} className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                   <span className="text-zinc-400">#{item.id}</span>
                   <span className="text-teal-500 truncate max-w-[180px]">
-                    {item.value === null || item.value === undefined
-                      ? 'null'
-                      : String(item.value)}
+                    {item.value === null || item.value === undefined ? 'null' : String(item.value)}
                   </span>
                 </div>
               ))}
@@ -326,16 +309,12 @@ export function FieldsToolTab() {
       <section className="space-y-2.5">
         <div className="flex items-center gap-1.5">
           <Hash className="w-3.5 h-3.5 text-teal-500" />
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('fields.truncado_de_decimales')}
-          </h3>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('fields.truncado_de_decimales')}</h3>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              {t('fields.campo_numerico')}
-            </label>
+            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">{t('fields.campo_numerico')}</label>
             <select
               value={truncField}
               onChange={(e) => setTruncField(e.target.value)}
@@ -354,9 +333,7 @@ export function FieldsToolTab() {
           </div>
 
           <div>
-            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
-              {t('fields.decimales_0_8')}
-            </label>
+            <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">{t('fields.decimales_0_8')}</label>
             <input
               type="number"
               min={0}
@@ -397,12 +374,7 @@ export function FieldsToolTab() {
           <span className="text-zinc-500 dark:text-zinc-400">{t('fields.ambito')}</span>
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1 cursor-pointer">
-              <input
-                type="radio"
-                checked={truncScope === 'all'}
-                onChange={() => setTruncScope('all')}
-                className="accent-teal-500"
-              />
+              <input type="radio" checked={truncScope === 'all'} onChange={() => setTruncScope('all')} className="accent-teal-500" />
               <span>{t('fields.todos_3')}</span>
             </label>
             <label className="flex items-center gap-1 cursor-pointer">
@@ -413,7 +385,9 @@ export function FieldsToolTab() {
                 onChange={() => setTruncScope('selected')}
                 className="accent-teal-500"
               />
-              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>{t('fields.seleccion_2', { selectedFeatureIdsCount: selectedFeatureIds.length })}</span>
+              <span className={selectedFeatureIds.length === 0 ? 'opacity-40' : ''}>
+                {t('fields.seleccion_2', { selectedFeatureIdsCount: selectedFeatureIds.length })}
+              </span>
             </label>
           </div>
         </div>
@@ -424,10 +398,7 @@ export function FieldsToolTab() {
               {t('fields.vista_previa_campo', { field: truncField })}
             </div>
             {truncPreview.previewSamples.slice(0, 3).map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center justify-between text-[11px] font-mono tabular-nums"
-              >
+              <div key={s.id} className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                 <span className="text-zinc-400">{String(s.before)}</span>
                 <span className="text-zinc-500">→</span>
                 <span className="text-teal-500 font-medium">{String(s.after)}</span>

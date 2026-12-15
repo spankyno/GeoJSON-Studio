@@ -29,7 +29,7 @@ export const FeaturePopup = memo(function FeaturePopup({ feature, featureKey, on
         <div className="flex justify-between text-zinc-500 dark:text-zinc-400 pb-1 border-b border-zinc-100 dark:border-white/[0.05]">
           <span>{t('common.geometria')}</span>
           <span className="font-mono text-sky-500">
-            {feature.geometry?.type ?? 'Null'} · {geospatialService.countVertices(feature.geometry)}{' '}{t('featurePopup.vert')}
+            {feature.geometry?.type ?? 'Null'} · {geospatialService.countVertices(feature.geometry)} {t('featurePopup.vert')}
           </span>
         </div>
         {Object.entries(feature.properties ?? {}).map(([k, v]) => (

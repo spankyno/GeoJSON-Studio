@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, Minimize2, Play } from 'lucide-react';
 import { geospatialService } from '../../services/geospatialService';
 import { simplifyInWorker } from '../../services/geoWorkerClient';
@@ -34,7 +34,6 @@ export function SimplificationToolTab() {
     simplifiedFeatures: GeoFeature[];
     metrics: SimplificationMetrics;
   } | null>(null);
-  const [previewing, setPreviewing] = useState(false);
   const genRef = useRef(0);
 
   // Debounce slider / config changes (180ms)
@@ -50,7 +49,6 @@ export function SimplificationToolTab() {
       return;
     }
     const gen = ++genRef.current;
-    setPreviewing(true);
     let cancelled = false;
 
     const run = async () => {
@@ -61,12 +59,8 @@ export function SimplificationToolTab() {
         }
       } catch {
         if (!cancelled && gen === genRef.current) {
-          setPreviewResult(
-            geospatialService.previewSimplification(activeLayer.features, debouncedConfig, activeLayer.crs)
-          );
+          setPreviewResult(geospatialService.previewSimplification(activeLayer.features, debouncedConfig, activeLayer.crs));
         }
-      } finally {
-        if (!cancelled && gen === genRef.current) setPreviewing(false);
       }
     };
     void run();
@@ -78,7 +72,6 @@ export function SimplificationToolTab() {
   if (!activeLayer) return null;
 
   const metrics = previewResult?.metrics ?? emptyMetrics;
-  const simplifiedFeatures = previewResult?.simplifiedFeatures ?? activeLayer.features;
 
   const handleApply = () => {
     if (activeLayer.locked) {
@@ -90,17 +83,32 @@ export function SimplificationToolTab() {
       void (async () => {
         const result = await simplifyInWorker(activeLayer.features, simplificationConfig, activeLayer.crs);
         const snapped = result.metrics.snappedVertices ?? 0;
-        const snapNote = snapped > 0 ? t('simplification.vertice_s_ajustado_s_m', { snapped: formatInteger(snapped), snapTolerance: simplificationConfig.snapTolerance ?? 0 }) : '';
+        const snapNote =
+          snapped > 0
+            ? t('simplification.vertice_s_ajustado_s_m', {
+                snapped: formatInteger(snapped),
+                snapTolerance: simplificationConfig.snapTolerance ?? 0,
+              })
+            : '';
         replaceActiveLayerFeatures(
           result.simplifiedFeatures,
           t('simplification.simplificacion', { algorithm: simplificationConfig.algorithm }),
-          t('simplification.tolerancia_m_vertices', { tolerance: simplificationConfig.tolerance, removedVerticesPercent: result.metrics.removedVerticesPercent, snapNote })
+          t('simplification.tolerancia_m_vertices', {
+            tolerance: simplificationConfig.tolerance,
+            removedVerticesPercent: result.metrics.removedVerticesPercent,
+            snapNote,
+          }),
         );
         setSimplificationConfig({ previewActive: false });
         addOperationLog({
           category: 'simplification',
           title: t('simplification.simplificacion_2', { algorithm: simplificationConfig.algorithm }),
-          detail: t('simplification.vertices', { originalVertices: result.metrics.originalVertices, simplifiedVertices: result.metrics.simplifiedVertices, removedVerticesPercent: result.metrics.removedVerticesPercent, snapNote }),
+          detail: t('simplification.vertices', {
+            originalVertices: result.metrics.originalVertices,
+            simplifiedVertices: result.metrics.simplifiedVertices,
+            removedVerticesPercent: result.metrics.removedVerticesPercent,
+            snapNote,
+          }),
           status: 'success',
           affectedRecords: activeLayer.features.length,
         });
@@ -118,20 +126,14 @@ export function SimplificationToolTab() {
       <div className="space-y-1">
         <div className="flex items-center gap-1.5">
           <Minimize2 className="w-3.5 h-3.5 text-teal-500" />
-          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-            {t('simplification.simplificacion_geometrica')}
-          </h3>
+          <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">{t('simplification.simplificacion_geometrica')}</h3>
         </div>
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-          {t('simplification.reduce_la_densidad_de_vertices')}
-        </p>
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">{t('simplification.reduce_la_densidad_de_vertices')}</p>
       </div>
 
       {/* Algorithm Selector */}
       <div className="space-y-1.5">
-        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
-          {t('simplification.algoritmo')}
-        </label>
+        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300">{t('simplification.algoritmo')}</label>
         <div className="grid grid-cols-1 gap-1.5">
           {(
             [
@@ -160,9 +162,7 @@ export function SimplificationToolTab() {
                 }`}
               >
                 <div className="font-medium">{alg.name}</div>
-                <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  {alg.desc}
-                </div>
+                <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">{alg.desc}</div>
               </button>
             );
           })}
@@ -172,9 +172,7 @@ export function SimplificationToolTab() {
       {/* Tolerance Slider + Numeric Input */}
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
-            {t('simplification.tolerancia_metros')}
-          </label>
+          <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">{t('simplification.tolerancia_metros')}</label>
           <input
             type="number"
             min={0}
@@ -231,10 +229,7 @@ export function SimplificationToolTab() {
             className="rounded accent-sky-500"
           />
         </label>
-        <label
-          className="flex items-center justify-between gap-2"
-          title={t('simplification.antes_de_simplificar_los_vertices')}
-        >
+        <label className="flex items-center justify-between gap-2" title={t('simplification.antes_de_simplificar_los_vertices')}>
           <span
             className={`text-zinc-700 dark:text-zinc-300 ${
               simplificationConfig.preserveTopology || simplificationConfig.preserveBorders ? '' : 'opacity-50'
@@ -250,9 +245,7 @@ export function SimplificationToolTab() {
               step={0.01}
               value={simplificationConfig.snapTolerance ?? 0}
               disabled={!(simplificationConfig.preserveTopology || simplificationConfig.preserveBorders)}
-              onChange={(e) =>
-                setSimplificationConfig({ snapTolerance: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
-              }
+              onChange={(e) => setSimplificationConfig({ snapTolerance: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
               aria-label={t('simplification.distancia_de_ajuste_de_vertices')}
               className="w-16 px-1.5 py-0.5 rounded border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111317] text-right font-mono tabular-nums text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-50"
             />
@@ -264,9 +257,7 @@ export function SimplificationToolTab() {
       {/* Immediate Preview Toggle */}
       <button
         type="button"
-        onClick={() =>
-          setSimplificationConfig({ previewActive: !simplificationConfig.previewActive })
-        }
+        onClick={() => setSimplificationConfig({ previewActive: !simplificationConfig.previewActive })}
         className={`w-full flex items-center justify-center gap-2 py-2 rounded-md border font-medium transition-colors ${
           simplificationConfig.previewActive
             ? 'border-teal-500/50 bg-teal-500/15 text-teal-600 dark:text-teal-300'
@@ -296,9 +287,7 @@ export function SimplificationToolTab() {
           </div>
           <div>
             <div className="text-zinc-400">{t('simplification.vertices_resultado')}</div>
-            <div className="font-mono tabular-nums font-semibold text-teal-500">
-              {formatInteger(metrics.simplifiedVertices)}
-            </div>
+            <div className="font-mono tabular-nums font-semibold text-teal-500">{formatInteger(metrics.simplifiedVertices)}</div>
           </div>
           <div>
             <div className="text-zinc-400">{t('simplification.peso_original')}</div>
@@ -308,28 +297,26 @@ export function SimplificationToolTab() {
           </div>
           <div>
             <div className="text-zinc-400">{t('simplification.peso_estimado')}</div>
-            <div className="font-mono tabular-nums text-sky-500">
-              {geospatialService.formatBytes(metrics.estimatedBytes)}
-            </div>
+            <div className="font-mono tabular-nums text-sky-500">{geospatialService.formatBytes(metrics.estimatedBytes)}</div>
           </div>
         </div>
 
         <div className="pt-1.5 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between text-[11px]">
           <span className="text-zinc-500 dark:text-zinc-400">
             {t('simplification.vertices_eliminados')}{' '}
-            <strong className="font-mono tabular-nums text-teal-500">
-              -{metrics.removedVerticesPercent}%
-            </strong>
+            <strong className="font-mono tabular-nums text-teal-500">-{metrics.removedVerticesPercent}%</strong>
           </span>
           <span className="text-zinc-500 dark:text-zinc-400">
-            {t('simplification.ahorro')}{' '}
-            <strong className="font-mono tabular-nums text-sky-500">
-              -{metrics.reductionPercent}%
-            </strong>
+            {t('simplification.ahorro')} <strong className="font-mono tabular-nums text-sky-500">-{metrics.reductionPercent}%</strong>
           </span>
         </div>
         {(metrics.snappedVertices ?? 0) > 0 && (
-          <div className="text-[11px] text-amber-600 dark:text-amber-400">{t('simplification.vertice_s_ajustado_s_a', { value: formatInteger(metrics.snappedVertices!), snapTolerance: simplificationConfig.snapTolerance ?? 0 })}</div>
+          <div className="text-[11px] text-amber-600 dark:text-amber-400">
+            {t('simplification.vertice_s_ajustado_s_a', {
+              value: formatInteger(metrics.snappedVertices!),
+              snapTolerance: simplificationConfig.snapTolerance ?? 0,
+            })}
+          </div>
         )}
       </div>
 

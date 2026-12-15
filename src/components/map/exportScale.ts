@@ -41,13 +41,7 @@ function tileCount(zoom: number, center: [number, number], size: Size): number {
  * tiles at any scale), reduced in half steps if that would need more than `budget` tiles; the
  * tiles are then drawn enlarged. 0 = the same tiles as on screen.
  */
-export function tileZoomOffset(
-  zoom: number,
-  center: [number, number],
-  size: Size,
-  scale: number,
-  budget = EXPORT_TILE_BUDGET
-): number {
+export function tileZoomOffset(zoom: number, center: [number, number], size: Size, scale: number, budget = EXPORT_TILE_BUDGET): number {
   let e = Math.log2(Math.max(1, scale));
   while (e > 0) {
     const f = 2 ** e;

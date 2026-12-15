@@ -1,11 +1,4 @@
-import {
-  BarChart3,
-  Database,
-  Minimize2,
-  Shapes,
-  Sparkles,
-  TableProperties,
-} from 'lucide-react';
+import { BarChart3, Database, Minimize2, Shapes, Sparkles, TableProperties } from 'lucide-react';
 import { useStudioStore } from '../../store/useStudioStore';
 import { RightToolTab } from '../../types/gis';
 import { DataToolTab } from '../tools/DataToolTab';
@@ -59,23 +52,17 @@ export function RightToolsPanel() {
       <div className="px-3 py-2 border-b border-zinc-200 dark:border-white/[0.06] flex items-center justify-between text-[11px] shrink-0 bg-white/40 dark:bg-white/[0.01]">
         <span className="text-zinc-500 dark:text-zinc-400 truncate">
           {t('rightTools.capa_activa')}{' '}
-          <strong className="font-medium text-zinc-800 dark:text-zinc-200">
-            {activeLayer ? activeLayer.name : t('common.ninguna')}
-          </strong>
+          <strong className="font-medium text-zinc-800 dark:text-zinc-200">{activeLayer ? activeLayer.name : t('common.ninguna')}</strong>
         </span>
         {activeLayer && (
-          <span className="font-mono tabular-nums text-zinc-400 shrink-0">
-            {t('common.n_reg', { count: activeLayer.features.length })}
-          </span>
+          <span className="font-mono tabular-nums text-zinc-400 shrink-0">{t('common.n_reg', { count: activeLayer.features.length })}</span>
         )}
       </div>
 
       {/* Tool Body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-4">
         {!activeLayer ? (
-          <div className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
-            {t('rightTools.selecciona_o_importa_una_capa')}
-          </div>
+          <div className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">{t('rightTools.selecciona_o_importa_una_capa')}</div>
         ) : (
           <>
             {activeRightTab === 'datos' && <DataToolTab />}
