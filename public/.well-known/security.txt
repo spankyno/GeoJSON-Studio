@@ -1,0 +1,4 @@
+Contact: https://aitorsanchez.pages.dev/contacto/
+Expires: 2027-06-30T00:00:00.000Z
+Preferred-Languages: es, en
+Canonical: https://geojson-studio.pages.dev/.well-known/security.txt
