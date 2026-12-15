@@ -12,13 +12,13 @@ Ejecutado desde cero con `npm ci` y `npm run check`:
 
 | Comprobación | Resultado |
 |---|---|
-| `npm run lint` (tsc estricto) | OK |
-| `npm test` | **371 tests, 25 suites**, en verde (73 al empezar la Fase 1, 163 al acabarla) |
+| `npm run lint` (ESLint, 0 avisos) · `npm run typecheck` (tsc estricto) · `npm run format:check` | OK |
+| `npm test` | **416 tests, 28 suites**, en verde (371 antes de Q.2; 73 al empezar la Fase 1) |
 | `npm run build` | OK · arranque: **un solo chunk de 611 KB (193 KB gzip) + un paquete de idioma de 17 KB gzip**; worker 187 KB; `togeojson` 13 KB aparte (bajo demanda); bajo demanda: MapLibre 1 057 KB, JSTS 271 KB, motor de uniones 43 KB, y un chunk por diálogo y pestaña (< 21 KB cada uno) |
 | `npm run check:bundle` (nuevo) | OK · presupuesto de arranque 205 KB gzip; comprueba además que nada pesado se cargue al inicio |
 | `npm audit --omit=dev` | 0 vulnerabilidades |
 | Licencias de producción | Sin copyleft fuerte; JSTS bajo EDL-1.0 (ver `THIRD_PARTY.md`) |
-| Prueba en navegador (Chromium con Playwright, 27 comprobaciones) | Todas correctas, sin errores de ejecución: carga diferida y precarga, Web Worker real con módulos dinámicos, buffer/disolver/limpieza en el worker, progreso y cancelación, guardado en IndexedDB y recarga, migración desde localStorage, deshacer un cambio de estilo, política de privacidad, tamaño estimado y PNG a 2× y 3× con las dimensiones exactas. El script no está en el repositorio (ver Q.3) |
+| Prueba en navegador (Chromium con Playwright, 27 comprobaciones) | Todas correctas, sin errores de ejecución: carga diferida y precarga, Web Worker real con módulos dinámicos, buffer/disolver/limpieza en el worker, progreso y cancelación, guardado en IndexedDB y recarga, migración desde localStorage, deshacer un cambio de estilo, política de privacidad, tamaño estimado y PNG a 2× y 3× con las dimensiones exactas. Esa pasada manual sigue sin estar en el repositorio; Q.3 añade una suite de 9 flujos nueva (ver abajo) |
 
 ## 2. Decisiones de producto
 
@@ -136,13 +136,15 @@ Fallos que aparecieron por el camino y ya están corregidos:
 | 3.7 | Internacionalización | Todos los textos están en español dentro del código. Extraer a un catálogo y añadir inglés | **M** · 4–5 d |
 | 3.8 | Simbología | Más clasificaciones, leyenda exportable, exportar mapa a PDF | **M–L** · 5–10 d |
 
-### Calidad continua (≈ 3,5–4 días)
+### Calidad continua — hecha (Q.1–Q.3)
 
-| # | Tarea | Qué se hace | Coste |
-|---|---|---|---|
-| Q.1 | ESLint + Prettier | Hoy solo hay `tsc`. Añadir reglas de React hooks y formato uniforme, y engancharlo al CI | **S** · 0,5–1 d |
-| Q.2 | Tests de componentes | Testing Library para modales, tabla de atributos y consola SQL | **M** · 1,5 d |
-| Q.3 | E2E con Playwright en CI | Ya hay una pasada manual de 27 comprobaciones (worker, IndexedDB, deshacer, exportación…) que no está en el repo; falta llevarla a `@playwright/test`, a un `npm run e2e` y a la CI, y añadir el flujo importar → simplificar → exportar → reimportar | **M** · 1,5–2 d |
+| # | Qué se hizo |
+|---|---|
+| Q.1 | **ESLint + Prettier** enganchados a `npm run check` y a la CI. ESLint con `typescript-eslint` y `react-hooks`, sin avisos permitidos. Encontró 22 errores reales que se corrigieron: 11 imports y variables sin uso (incluido un estado `previewing` de Simplificación que se escribía y no se leía nunca), 4 `any` en el evaluador de expresiones (ahora tipados), un `try/catch` que solo relanzaba, 3 asignaciones inútiles, y un `throw` sin `cause`. Tres avisos de `exhaustive-deps` eran falsos positivos (`t` es estable) y se silencian con comentario. Prettier se aplicó a todo el código una vez (90 ficheros); el test de «ningún texto en español en el código» miraba una línea y se ha hecho robusto al formato multilínea |
+| Q.2 | **45 tests de componentes** con Testing Library + jsdom: `ConfirmDialog`, `PreferencesModal`, `CrsSelectModal`, `PrivacyModal` (12), `AttributeTable` (19: orden, búsqueda, paginación, ventana virtual, selección, edición de celdas, borrado con confirmación y deshacer) y `SqlConsole` (14: SELECT/UPDATE/DELETE, errores, capa bloqueada, autocompletado). No se probó `ExportWizardModal` (ver más abajo) |
+| Q.3 | **Suite E2E con Playwright** (`e2e/`, `npm run e2e`, job `e2e` de la CI): 9 tests. Flujo principal importar → simplificar → deshacer/rehacer → exportar GeoJSON → reimportar, comprobando el número de vértices en el archivo descargado; importación fallida y CSV; guardar en IndexedDB y recargar (botón y Ctrl+S); idioma que sobrevive a la recarga; recorrido de las pestañas. Corre contra el build de producción, sin red, y falla si hay errores de consola |
+
+**Pendiente de Q:** el asistente de exportación no tiene tests de componente (es el modal más grande y depende del worker y del canvas; lo cubre el E2E de GeoJSON). Del recorrido manual de 27 comprobaciones no están en la suite el progreso/cancelación de trabajos al cambiar de pestaña, el PNG a 2×/3× ni la migración desde localStorage.
 
 ---
 
@@ -151,16 +153,16 @@ Fallos que aparecieron por el camino y ya están corregidos:
 | Bloque | Estimación |
 |---|---|
 | Fase 0 (decisión 0.8) | ≈ 0,25 días |
-| Calidad (Q.1–Q.3) | ≈ 3,5–4 días |
-| **Hasta tener una v1 sólida (0 + calidad)** | **≈ 4–4,5 días ≈ 1 semana** |
+| ~~Calidad (Q.1–Q.3)~~ | hecha |
+| **Hasta tener una v1 sólida** | **≈ 0,25 días (solo la decisión 0.8)** |
 | Opcionales: 2.9, 2.10, 2.11 | ≈ 5–8 días |
 | Fase 3 (sin shapefile ni GeoPackage) | ≈ 6–8 semanas |
 
 ## 6. Orden recomendado
 
 1. **Decidir 0.8** (qué debe decir la política para esta app) y publicar. Antes de abrirla: la clave de Geoapify ya está restringida.
-2. **Q.1 a Q.3** para no acumular deuda; Q.3 puede partir de la prueba en navegador de esta pasada.
-3. Con 2.8, 3.2 y 3.3 ya hechas, lo siguiente es **3.5** (edición de geometría) o los opcionales.
+2. ~~Q.1 a Q.3~~ hechas. **Antes de fiarte de la suite E2E, ejecútala una vez en tu máquina o en la CI** (ver sección 8).
+3. Con 2.8, 3.2, 3.3 y la calidad ya hechas, lo siguiente es **3.5** (edición de geometría) o los opcionales.
 4. 2.9–2.11 solo si los usuarios trabajan con capas de decenas de miles de registros o piden autoguardado.
 
 ## 7. Limitaciones conocidas que se aceptan
@@ -171,6 +173,7 @@ Fallos que aparecieron por el camino y ya están corregidos:
 
 ## 8. Qué no he podido comprobar
 
+- **La suite E2E de Playwright (Q.3) no se ha ejecutado.** El entorno donde la escribí no podía descargar el navegador de Playwright y un Chromium alternativo no arrancaba. Sí está comprobado que compila, pasa ESLint y que `playwright test --list` encuentra los 9 tests, y los textos y selectores se contrastaron con el código, pero **es probable que algún selector necesite ajuste en la primera ejecución real**. Los tests de componentes (Q.2), ESLint, Prettier, tsc, el build y el presupuesto de bundle sí se ejecutaron y pasan.
 - **Con internet real:** teselas de OSM, Geoapify (CORS al exportar PNG/JPG) y OpenFreeMap. El entorno de pruebas no tiene red: la exportación a 2×/3× se probó sin fondo de teselas, y el re-render del mapa vectorial a mayor resolución (`setPixelRatio` de MapLibre) **no se ha probado**.
 - **Dispositivos reales:** los límites de memoria de canvas (p. ej. iOS Safari) son los publicados, no medidos. La memoria y los tiempos del benchmark son de Node, no del navegador.
 - El despliegue en Cloudflare lo has confirmado tú; no he podido probarlo.

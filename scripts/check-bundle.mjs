@@ -10,7 +10,7 @@
  * When a limit is hit on purpose, raise it here in the same commit, so the growth is visible in review.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const dist = new URL('../dist/', import.meta.url).pathname;
@@ -77,10 +77,15 @@ if (packs.length) {
   const biggest = packs.reduce((a, b) => (gz(b) > gz(a) ? b : a));
   const g = gz(biggest);
   startupGz += g;
-  console.log(`  ${(biggest + '  (one language pack)').padEnd(40)} ${(raw(biggest) / KB).toFixed(1).padStart(8)} KB   gzip ${(g / KB).toFixed(1).padStart(6)} KB`);
+  console.log(
+    `  ${(biggest + '  (one language pack)').padEnd(40)} ${(raw(biggest) / KB).toFixed(1).padStart(8)} KB   gzip ${(g / KB).toFixed(1).padStart(6)} KB`,
+  );
 }
-console.log(`  ${'TOTAL'.padEnd(40)} ${' '.repeat(11)}   gzip ${(startupGz / KB).toFixed(1).padStart(6)} KB   (budget ${budgets.startupGzipKB} KB)`);
-if (startupGz / KB > budgets.startupGzipKB) fail(`start-up JS is ${(startupGz / KB).toFixed(1)} KB gzip, over the ${budgets.startupGzipKB} KB budget`);
+console.log(
+  `  ${'TOTAL'.padEnd(40)} ${' '.repeat(11)}   gzip ${(startupGz / KB).toFixed(1).padStart(6)} KB   (budget ${budgets.startupGzipKB} KB)`,
+);
+if (startupGz / KB > budgets.startupGzipKB)
+  fail(`start-up JS is ${(startupGz / KB).toFixed(1)} KB gzip, over the ${budgets.startupGzipKB} KB budget`);
 
 console.log('\nPer-chunk limits (raw):');
 for (const f of files.sort()) {

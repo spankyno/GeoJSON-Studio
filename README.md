@@ -55,9 +55,13 @@ las capas visibles, la escala y la atribución del proveedor.
 ## Calidad
 
 ```bash
-npm run lint    # tsc --noEmit (strict)
-npm test        # vitest
-npm run check   # lint + tests + build, lo mismo que ejecuta la CI
+npm run lint          # ESLint (reglas de React hooks), sin avisos permitidos
+npm run typecheck     # tsc --noEmit (strict)
+npm run format        # Prettier (format:check solo comprueba)
+npm test              # vitest: lógica (Node) y componentes (jsdom + Testing Library)
+npm run e2e           # Playwright: compila, sirve el build y prueba flujos en Chromium
+npm run e2e:install   # una vez: descarga Chromium para Playwright
+npm run check         # formato + lint + tipos + tests + build + bundle (la CI añade e2e)
 ```
 
 ## Build

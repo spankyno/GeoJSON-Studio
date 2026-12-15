@@ -263,11 +263,18 @@ para el hilo principal y otra para el worker, que se empaquetan por separado; ca
 nvm use            # Node 22 (.nvmrc); mínimo 20
 npm ci
 npm run dev        # http://localhost:3000
-npm run check      # lint (tsc) + tests + build + presupuesto de bundle, lo mismo que ejecuta la CI
+npm run check      # formato + lint + tipos + tests + build + presupuesto de bundle, lo mismo que ejecuta la CI
+npm run e2e        # Playwright (necesita `npm run e2e:install` una vez); en la CI es un job aparte
 npm run bench      # tiempos y memoria con 50 000 y 100 000 polígonos (BENCH_SIZES=20000,200000 para otros)
 ```
 
-La CI (`.github/workflows/ci.yml`) ejecuta `npm ci`, `npm audit --omit=dev`, `npm run lint`, `npm test`, `npm run build` y `npm run check:bundle`.
+La CI (`.github/workflows/ci.yml`) tiene dos jobs. **quality**: `npm ci`, `npm audit --omit=dev`, `format:check`, `lint`, `typecheck`, `npm test`, `build` y `check:bundle`. **e2e**: instala Chromium y ejecuta `npm run e2e`; sube el informe de Playwright como artefacto.
+
+**Calidad del código**
+- *ESLint* (`eslint.config.js`): `@eslint/js` + `typescript-eslint` + `react-hooks` (`rules-of-hooks` en error, `exhaustive-deps` en aviso; `--max-warnings=0`). Las tres excepciones a `exhaustive-deps` llevan un comentario que explica por qué (`t` es una función de módulo estable; `useT()` solo suscribe al idioma).
+- *Prettier* (`.prettierrc.json`): comillas simples, `printWidth` 140. Los `.md` no se formatean.
+- *Tests de componentes* (`src/components/__tests__/*.test.tsx`): Testing Library + jsdom, activado por fichero con `// @vitest-environment jsdom`. `src/test/fixtures.ts` da `makeLayer()` y `resetStore()` para empezar cada test con un store limpio. Cubren los modales (confirmación, preferencias, CRS, privacidad), la tabla de atributos y la consola SQL.
+- *E2E* (`e2e/*.spec.ts`): se ejecutan contra el **build de producción** (`vite preview`), con el idioma del navegador en `es-ES` y **sin red** (se abortan las peticiones que no son locales). Cada test falla si la app escribe un error en consola. Flujo principal: importar → simplificar → deshacer/rehacer → exportar → reimportar. Para usar un Chromium ya instalado: `PW_CHROMIUM_PATH=/ruta/chromium npm run e2e`.
 
 ## Despliegue en Cloudflare Pages
 

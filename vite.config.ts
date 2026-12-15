@@ -11,6 +11,12 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        // Analytics must only count real visits: drop the tracker block from index.html while developing
+        name: 'strip-tracker-in-dev',
+        apply: 'serve' as const,
+        transformIndexHtml: (html: string) => html.replace(/<!-- tracker:start -->[\s\S]*?<!-- tracker:end -->/, ''),
+      },
     ],
     resolve: {
       alias: {
