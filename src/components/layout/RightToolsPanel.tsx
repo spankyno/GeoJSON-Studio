@@ -52,7 +52,9 @@ export function RightToolsPanel() {
       <div className="px-3 py-2 border-b border-zinc-200 dark:border-white/[0.06] flex items-center justify-between text-[11px] shrink-0 bg-white/40 dark:bg-white/[0.01]">
         <span className="text-zinc-500 dark:text-zinc-400 truncate">
           {t('rightTools.capa_activa')}{' '}
-          <strong className="font-medium text-zinc-800 dark:text-zinc-200">{activeLayer ? activeLayer.name : t('common.ninguna')}</strong>
+          <strong data-testid="active-layer" className="font-medium text-zinc-800 dark:text-zinc-200">
+            {activeLayer ? activeLayer.name : t('common.ninguna')}
+          </strong>
         </span>
         {activeLayer && (
           <span className="font-mono tabular-nums text-zinc-400 shrink-0">{t('common.n_reg', { count: activeLayer.features.length })}</span>

@@ -1,11 +1,11 @@
-import { denseGeoJson, expect, importText, test } from './fixtures';
+import { activeLayer, denseGeoJson, expect, importText, test, topBarButton } from './fixtures';
 
 test('saving stores the project in IndexedDB and a reload brings it back', async ({ app }) => {
   await importText(app, 'guardada.geojson', denseGeoJson(50));
-  await expect(app.getByText('Capa activa').locator('strong')).toContainText('guardada');
+  await expect(activeLayer(app)).toContainText('guardada');
   await expect(app.getByText('Modificado (sin guardar)')).toBeVisible();
 
-  await app.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await topBarButton(app, 'Guardar').click();
   await expect(app.getByText(/·\s*Guardado$/)).toBeVisible();
 
   await app.reload();
