@@ -13,6 +13,9 @@ test('import, simplify, export and re-import keeps the simplified geometry', asy
   await app.getByRole('button', { name: 'Simplificar', exact: true }).click();
   await expect.poll(() => originalVertices(app)).toBe(VERTICES + 1); // the ring closes on its first vertex
 
+  // "Preserve outer borders" is on by default and leaves the outline of the data untouched. A lone polygon is
+  // all outline, so without this nothing would be simplified.
+  await app.getByRole('checkbox', { name: 'Preservar bordes exteriores' }).uncheck();
   await app.getByRole('complementary').filter({ hasText: 'Vértices originales' }).getByRole('spinbutton').first().fill('60');
   await app.getByRole('button', { name: 'Aplicar simplificación' }).click();
   // once applied, the layer IS the simplified one, so "original vertices" drops
