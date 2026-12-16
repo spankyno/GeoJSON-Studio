@@ -9,7 +9,13 @@ updates:
       # one PR for routine bumps, so they are reviewed together and CI runs once
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Major versions are upgraded on purpose, not by the bot: vite + @vitejs/plugin-react + vitest move together,
+      # maplibre-gl has API changes, and @types/node must match the Node version in .nvmrc.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+      
