@@ -8,13 +8,11 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Cross-Origin-Opener-Policy: same-origin
   X-Permitted-Cross-Domain-Policies: none
-  # ENFORCED: only the directives that cannot break the app (it has no <object>, no <base>, no forms, and is not meant to be framed).
+  # ENFORCED: the full policy. Every external host the app talks to is listed here (the test in security.test.ts checks it).
+  # If something breaks after adding a new service, the browser console shows "Refused to ..." naming the blocked origin:
+  # add it to the right directive. To debug without blocking, rename the header to Content-Security-Policy-Report-Only.
   # To let another site embed the app, add it to frame-ancestors AND remove X-Frame-Options above.
-  Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
-  # REPORT-ONLY: the full policy. Browsers log violations in the DevTools console without blocking anything.
-  # Visit the deployed site, open every panel / basemap / export, and if the console shows no "[Report Only]" violations,
-  # rename this header to Content-Security-Policy (see SECURITY.md). Every external host the app talks to is listed here.
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://aitors-hub-dashboard.asanchezgu.workers.dev; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://maps.geoapify.com https://tiles.openfreemap.org https://aitors-hub-dashboard.asanchezgu.workers.dev; connect-src 'self' https://tile.openstreetmap.org https://maps.geoapify.com https://tiles.openfreemap.org https://aitors-hub-dashboard.asanchezgu.workers.dev; worker-src 'self' blob:; child-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://aitors-hub-dashboard.asanchezgu.workers.dev; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://maps.geoapify.com https://tiles.openfreemap.org https://aitors-hub-dashboard.asanchezgu.workers.dev; connect-src 'self' https://tile.openstreetmap.org https://maps.geoapify.com https://tiles.openfreemap.org https://aitors-hub-dashboard.asanchezgu.workers.dev; worker-src 'self' blob:; child-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
 
 # The HTML must always be revalidated (it names the hashed bundles); revalidation is a cheap 304 from the edge
 /

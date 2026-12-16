@@ -120,14 +120,18 @@ describe('Hostile property names', () => {
 
 describe('Deployment headers (public/_headers)', () => {
   const headers = read('public/_headers');
-  const csp = headers.match(/Content-Security-Policy-Report-Only: (.+)/)![1];
-  const enforced = headers.match(/\n\s+Content-Security-Policy: (.+)/)![1];
-
-  it('enforces the directives that cannot break the app', () => {
-    for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'"]) expect(enforced).toContain(d);
+  // The full policy may be enforced (Content-Security-Policy) or in trial mode (…-Report-Only): both are checked.
+  const policies = [...headers.matchAll(/^\s+(Content-Security-Policy(?:-Report-Only)?): (.+)$/gm)].map((m) => ({
+    enforced: m[1] === 'Content-Security-Policy',
+    value: m[2],
+  }));
+  const csp = policies.find((p) => p.value.includes('default-src'))?.value ?? '';
+  it('has the full policy, with the directives that cannot break the app', () => {
+    expect(csp).toContain("default-src 'self'");
+    for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'"]) expect(csp).toContain(d);
   });
 
-  it('the report-only policy forbids inline and eval scripts and plugin content', () => {
+  it('the full policy forbids inline and eval scripts and plugin content', () => {
     const script = csp.match(/script-src ([^;]+)/)![1];
     expect(script).not.toMatch(/unsafe-inline|unsafe-eval|\*/);
     expect(csp).toContain("object-src 'none'");

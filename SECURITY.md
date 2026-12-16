@@ -25,11 +25,10 @@ que haya arreglo. Renueva el campo `Expires` de `public/.well-known/security.txt
 Aplicadas por el CDN de Cloudflare Pages (no consumen cuota de Functions/Workers):
 
 - `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`.
-- **CSP en dos capas.** En modo bloqueo van solo las directivas que no pueden romper la app (`object-src`, `base-uri`, `form-action`,
-  `frame-ancestors`). La política completa (`script-src`, `connect-src`, `img-src`…) va en `Content-Security-Policy-Report-Only`.
-- **Para activar la CSP completa:** abre el sitio desplegado con DevTools, recorre los mapas base, importa, simplifica y exporta; si la
-  consola no muestra avisos `[Report Only]`, cambia el nombre de la cabecera a `Content-Security-Policy` y vuelve a desplegar. Si el tracker
-  usa algún origen que no esté en la lista, el aviso te dirá cuál.
+- **CSP completa en modo bloqueo** (`script-src`, `connect-src`, `img-src`…, con todos los orígenes externos que usa la app). Un test
+  (`security.test.ts`) comprueba que cada host de mapas y analítica está en la lista. Si añades un servicio nuevo y algo deja de cargar, la
+  consola del navegador muestra `Refused to…` con el origen bloqueado: añádelo a la directiva que corresponda. Para depurar sin bloquear,
+  renombra temporalmente la cabecera a `Content-Security-Policy-Report-Only`.
 - Si algún día embebes la app en otra web (por ejemplo, en tu hub), añade ese origen a `frame-ancestors` y quita `X-Frame-Options`.
 
 ## Lo que NO se puede resolver desde el código (revisión del propietario)
