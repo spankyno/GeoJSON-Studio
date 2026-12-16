@@ -75,7 +75,8 @@ export async function setLocale(locale: Locale): Promise<void> {
 function applyDocumentMeta(): void {
   document.title = t('meta.titulo');
   const desc = t('meta.descripcion');
-  for (const sel of ['meta[name="description"]', 'meta[property="og:description"]']) document.querySelector(sel)?.setAttribute('content', desc);
+  for (const sel of ['meta[name="description"]', 'meta[property="og:description"]'])
+    document.querySelector(sel)?.setAttribute('content', desc);
   document.querySelector('meta[property="og:title"]')?.setAttribute('content', document.title);
   document.querySelector('meta[property="og:locale"]')?.setAttribute('content', current === 'es' ? 'es_ES' : 'en_GB');
 }
@@ -100,7 +101,9 @@ export function detectLocale(): Locale {
   }
   const prefs = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : [];
   for (const p of prefs) {
-    const base = String(p ?? '').toLowerCase().split('-')[0];
+    const base = String(p ?? '')
+      .toLowerCase()
+      .split('-')[0];
     if (isLocale(base)) return base;
   }
   return DEFAULT_LOCALE;

@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { activeLayer, expect, test } from './fixtures';
 
 test('the app starts with the demo project and no errors', async ({ app }) => {
   await expect(app.getByText('Explorador de capas')).toBeVisible();
@@ -20,6 +20,6 @@ test('the language can be switched, and the choice survives a reload', async ({ 
 test('the right-hand tools can be opened one by one without errors', async ({ app }) => {
   for (const tab of ['Geometría', 'Simplificar', 'Limpieza', 'Campos', 'Datos']) {
     await app.getByRole('button', { name: tab, exact: true }).click();
-    await expect(app.getByText('Capa activa')).toBeVisible();
+    await expect(activeLayer(app)).toBeVisible();
   }
 });

@@ -66,8 +66,18 @@ export const toInt = (text: string | null) => Number((text ?? '').replace(/\D/g,
 // ---- Page helpers ---------------------------------------------------------------------------
 
 export async function importText(page: Page, name: string, text: string, mimeType = 'application/geo+json') {
-  await page.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer: Buffer.from(text) });
+  // There are two hidden file inputs (top bar and Data tab); both feed the same importer. Use the top bar's.
+  await page
+    .getByRole('banner')
+    .locator('input[type="file"]')
+    .setInputFiles({ name, mimeType, buffer: Buffer.from(text) });
 }
+
+/** Name of the active layer, as shown in the right-hand panel header. */
+export const activeLayer = (page: Page) => page.getByTestId('active-layer');
+
+/** Top-bar buttons (scoped to the header: "Deshacer" / "Exportar" also exist elsewhere). */
+export const topBarButton = (page: Page, name: string) => page.getByRole('banner').getByRole('button', { name, exact: true });
 
 /** Reads the "Original vertices" figure of the Simplify tab. */
 export async function originalVertices(page: Page): Promise<number> {

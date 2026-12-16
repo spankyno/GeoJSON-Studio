@@ -1,11 +1,4 @@
-export type GeometryType =
-  | 'Point'
-  | 'MultiPoint'
-  | 'LineString'
-  | 'MultiLineString'
-  | 'Polygon'
-  | 'MultiPolygon'
-  | 'GeometryCollection';
+export type GeometryType = 'Point' | 'MultiPoint' | 'LineString' | 'MultiLineString' | 'Polygon' | 'MultiPolygon' | 'GeometryCollection';
 
 export type Position = number[]; // [lon, lat, elev?]
 
@@ -83,20 +76,9 @@ export type BasemapStyle =
   | 'topo-grid'
   | 'none';
 
-export type RightToolTab =
-  | 'datos'
-  | 'geometria'
-  | 'simplificacion'
-  | 'limpieza'
-  | 'campos'
-  | 'estadisticas';
+export type RightToolTab = 'datos' | 'geometria' | 'simplificacion' | 'limpieza' | 'campos' | 'estadisticas';
 
-export type BottomPanelTab =
-  | 'atributos'
-  | 'sql'
-  | 'operaciones'
-  | 'estadisticas'
-  | 'cambios';
+export type BottomPanelTab = 'atributos' | 'sql' | 'operaciones' | 'estadisticas' | 'cambios';
 
 export type SimplificationAlgorithm = 'douglas-peucker' | 'visvalingam-whyatt';
 

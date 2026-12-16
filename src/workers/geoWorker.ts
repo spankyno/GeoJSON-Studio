@@ -24,13 +24,7 @@ import { bufferFeatures, dissolveFeatures } from '../services/geometryOpsService
 import { loadClipper } from '../core/geometry/clipper';
 import { buildExportFile, type ExportGroup } from '../core/export/exportJob';
 import { getLocale, setLocale, type Locale } from '../i18n';
-import type {
-  CleaningOperationId,
-  CleaningParams,
-  ExportOptions,
-  GeoFeature,
-  SimplificationConfig,
-} from '../types/gis';
+import type { CleaningOperationId, CleaningParams, ExportOptions, GeoFeature, SimplificationConfig } from '../types/gis';
 
 /** Every message carries the UI language so warnings produced here come back already translated. */
 export type WorkerIn = WorkerJob & { locale?: Locale };
@@ -49,9 +43,7 @@ type WorkerJob =
   | { id: string; type: 'dissolve'; features: GeoFeature[]; field: string | null }
   | { id: string; type: 'export'; groups: ExportGroup[]; options: ExportOptions };
 
-export type WorkerOut =
-  | { id: string; ok: true; result: unknown }
-  | { id: string; ok: false; error: string };
+export type WorkerOut = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string };
 
 /** A progress message (percent 0..100). */
 export type WorkerProgress = { id: string; progress: number };

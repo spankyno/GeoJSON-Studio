@@ -1,4 +1,4 @@
-import { countVertices, denseGeoJson, expect, importText, originalVertices, test } from './fixtures';
+import { activeLayer, countVertices, denseGeoJson, expect, importText, originalVertices, test, topBarButton } from './fixtures';
 import { readFile } from 'node:fs/promises';
 
 const VERTICES = 3000;
@@ -7,13 +7,16 @@ const VERTICES = 3000;
 test('import, simplify, export and re-import keeps the simplified geometry', async ({ app }) => {
   // 1. import ------------------------------------------------------------------------------
   await importText(app, 'anillo_denso.geojson', denseGeoJson(VERTICES));
-  await expect(app.getByText('Capa activa').locator('strong')).toContainText('anillo_denso');
+  await expect(activeLayer(app)).toContainText('anillo_denso');
 
   // 2. simplify ----------------------------------------------------------------------------
   await app.getByRole('button', { name: 'Simplificar', exact: true }).click();
   await expect.poll(() => originalVertices(app)).toBe(VERTICES + 1); // the ring closes on its first vertex
 
-  await app.getByRole('spinbutton').first().fill('60');
+  // "Preserve outer borders" is on by default and leaves the outline of the data untouched. A lone polygon is
+  // all outline, so without this nothing would be simplified.
+  await app.getByRole('checkbox', { name: 'Preservar bordes exteriores' }).uncheck();
+  await app.getByRole('complementary').filter({ hasText: 'Vértices originales' }).getByRole('spinbutton').first().fill('60');
   await app.getByRole('button', { name: 'Aplicar simplificación' }).click();
   // once applied, the layer IS the simplified one, so "original vertices" drops
   await expect.poll(() => originalVertices(app), { timeout: 30_000 }).toBeLessThan(VERTICES / 4);
@@ -21,13 +24,13 @@ test('import, simplify, export and re-import keeps the simplified geometry', asy
   expect(simplified).toBeGreaterThanOrEqual(4); // still a valid polygon
 
   // 3. undo brings every vertex back, redo takes the simplification again ---------------------
-  await app.getByRole('button', { name: 'Deshacer', exact: true }).click();
+  await topBarButton(app, 'Deshacer').click();
   await expect.poll(() => originalVertices(app)).toBe(VERTICES + 1);
-  await app.getByRole('button', { name: 'Rehacer', exact: true }).click();
+  await topBarButton(app, 'Rehacer').click();
   await expect.poll(() => originalVertices(app)).toBe(simplified);
 
   // 4. export GeoJSON ------------------------------------------------------------------------
-  await app.getByRole('button', { name: 'Exportar', exact: true }).click();
+  await topBarButton(app, 'Exportar').click();
   const download = app.waitForEvent('download');
   await app.getByRole('button', { name: 'Descargar GEOJSON' }).click();
   const file = await download;
@@ -41,7 +44,7 @@ test('import, simplify, export and re-import keeps the simplified geometry', asy
   // 5. re-import the exported file as a new layer --------------------------------------------
   await app.keyboard.press('Escape');
   await importText(app, 'reimportado.geojson', exported);
-  await expect(app.getByText('Capa activa').locator('strong')).toContainText('reimportado');
+  await expect(activeLayer(app)).toContainText('reimportado');
   await expect.poll(() => originalVertices(app)).toBe(simplified);
 });
 
@@ -49,11 +52,11 @@ test('a file that is not GeoJSON is refused with a message, and nothing is added
   await importText(app, 'roto.geojson', '{ esto no es json');
   await expect(app.getByText('Error al abrir archivo')).toBeVisible();
   // the active layer is still the demo one: nothing was added
-  await expect(app.getByText('Capa activa').locator('strong')).toContainText('Distritos_Madrid');
+  await expect(activeLayer(app)).toContainText('Distritos_Madrid');
 });
 
 test('CSV with coordinates becomes a point layer', async ({ app }) => {
   await importText(app, 'puntos.csv', 'name,lat,lon\nSol,40.4168,-3.7038\nAtocha,40.4065,-3.6895\n', 'text/csv');
-  await expect(app.getByText('Capa activa').locator('strong')).toContainText('puntos');
+  await expect(activeLayer(app)).toContainText('puntos');
   await expect(app.getByText('2 reg').first()).toBeVisible();
 });

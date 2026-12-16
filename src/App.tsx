@@ -72,11 +72,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isInput =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -174,10 +170,7 @@ export default function App() {
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Zone B: Left Layer Explorer */}
         {leftPanelOpen ? (
-          <div
-            style={{ width: leftPanelWidth }}
-            className="hidden md:flex shrink-0 h-full relative"
-          >
+          <div style={{ width: leftPanelWidth }} className="hidden md:flex shrink-0 h-full relative">
             <div className="w-full h-full">
               <LeftLayerPanel />
             </div>
@@ -210,10 +203,7 @@ export default function App() {
 
           {/* Zone E: Resizable Bottom Panel */}
           {bottomPanelOpen ? (
-            <div
-              style={{ height: bottomPanelHeight }}
-              className="shrink-0 flex flex-col relative"
-            >
+            <div style={{ height: bottomPanelHeight }} className="shrink-0 flex flex-col relative">
               <div
                 onMouseDown={(e) => {
                   e.preventDefault();
@@ -240,10 +230,7 @@ export default function App() {
 
         {/* Zone D: Right Tools Panel */}
         {rightPanelOpen ? (
-          <div
-            style={{ width: rightPanelWidth }}
-            className="hidden sm:flex shrink-0 h-full relative"
-          >
+          <div style={{ width: rightPanelWidth }} className="hidden sm:flex shrink-0 h-full relative">
             <div
               onMouseDown={(e) => {
                 e.preventDefault();
